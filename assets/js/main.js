@@ -2,11 +2,11 @@ const NAV_MENU = [
   { key: 'dashboard',   label: 'Dashboard',   roles: ['super','field','finance','coach','athlete'] },
   { key: 'registration',label: 'Pendaftaran', roles: ['super','field'] },
   { key: 'database',    label: 'Database',    roles: ['super','field'] },
-  { key: 'attendance',  label: 'Presensi',    roles: ['super','field','coach'] },
-  { key: 'development', label: 'Perkembangan',roles: ['super','coach'] },
+  { key: 'attendance',  label: 'Presensi',    roles: ['super','field','coach','athlete'] },
+  { key: 'development', label: 'Perkembangan',roles: ['super','coach','athlete'] },
   { key: 'finance',     label: 'Pembayaran',  roles: ['super','finance'] },
   { key: 'cashbook',    label: 'Buku Kas',    roles: ['super','finance'] },
-  { key: 'report',      label: 'Raport',      roles: ['super','coach','athlete'] },
+  { key: 'report',      label: 'Raport',      roles: ['super','field','finance','coach','athlete'] },
   { key: 'settings',    label: 'Settings',    roles: ['super','field','finance','coach','athlete'] }
 ];
 
@@ -21,10 +21,7 @@ window.setView = (v) => {
   toast(v === 'mobile' ? 'Mode HP aktif' : 'Mode Auto (mengikuti layar)');
 };
 
-window.go = (page) => {
-  STATE.activePage = page;
-  render();
-};
+window.go = (page) => { STATE.activePage = page; render(); };
 
 window.toggleSidebar = () => {
   document.querySelector('.sidebar')?.classList.toggle('open');
@@ -32,11 +29,8 @@ window.toggleSidebar = () => {
 };
 
 window.renderLogin = () => {
-  const logo = STATE.settings?.club_logo
-    ? `<img src="${esc(STATE.settings.club_logo)}" alt="Logo">`
-    : '≈';
+  const logo = STATE.settings?.club_logo ? `<img src="${esc(STATE.settings.club_logo)}" alt="Logo">` : '≈';
   const short = STATE.settings?.club_short || 'CDSC';
-
   $('app').innerHTML = `
     <div class="auth">
       <div class="auth-card">
@@ -52,26 +46,20 @@ window.renderLogin = () => {
         <p class="subtext" style="margin-top:14px;text-align:center;font-size:11px">Atlet baru? Minta admin membuatkan akun dengan ID Anda.</p>
       </div>
     </div>`;
-
-  $('loginPass').addEventListener('keydown', e => {
-    if (e.key === 'Enter') $('loginBtn').click();
-  });
-
+  $('loginPass').addEventListener('keydown', e => { if (e.key === 'Enter') $('loginBtn').click(); });
   $('loginBtn').onclick = async () => {
-    const b = $('loginBtn');
-    b.disabled = true;
-    const old = b.textContent;
-    b.textContent = 'Memproses...';
+    const b = $('loginBtn'); b.disabled = true;
+    const old = b.textContent; b.textContent = 'Memproses...';
     try {
       const user = await AUTH.login($('loginId').value, $('loginPass').value);
       await AUTH.bootSession(user);
+      await loadSettings(); await loadKuGroups();
       render();
       toast('Login berhasil');
     } catch (e) {
       toast(e.message || String(e), true);
     } finally {
-      b.disabled = false;
-      b.textContent = old;
+      b.disabled = false; b.textContent = old;
     }
   };
 };
@@ -81,9 +69,7 @@ window.renderShell = () => {
   const menu = NAV_MENU.filter(m => m.roles.includes(role));
   const name = STATE.profile?.name || STATE.profile?.email || 'U';
   const initials = name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
-  const logo = STATE.settings?.club_logo
-    ? `<img src="${esc(STATE.settings.club_logo)}" alt="Logo">`
-    : '≈';
+  const logo = STATE.settings?.club_logo ? `<img src="${esc(STATE.settings.club_logo)}" alt="Logo">` : '≈';
   const short = STATE.settings?.club_short || 'CDSC';
 
   $('app').innerHTML = `
@@ -112,6 +98,7 @@ window.renderShell = () => {
             <div class="crumb">CDSC / <b id="crumbLabel">Dashboard</b></div>
           </div>
           <div class="topright">
+            <button class="btn secondary small no-print" onclick="window.print()">🖨️ Print</button>
             <button class="btn secondary small" onclick="AUTH.logout()">Logout</button>
             <div class="avatar">${esc(initials)}</div>
           </div>
@@ -133,14 +120,11 @@ window.renderShell = () => {
 window.render = () => {
   if (!STATE.user) { renderLogin(); return; }
   renderShell();
-
   const page = STATE.activePage;
   const menuItem = NAV_MENU.find(m => m.key === page);
   $('crumbLabel').textContent = menuItem?.label || page;
-
   const pageEl = $('page');
   pageEl.replaceChildren();
-
   let nodes = [];
   try {
     const renderer = PAGES[page];
@@ -150,7 +134,6 @@ window.render = () => {
     nodes = [el('div', `<div class="box"><div class="empty">Gagal render: ${esc(e.message)}</div></div>`)];
   }
   nodes.forEach(n => pageEl.appendChild(n));
-
   document.querySelectorAll('.nav-item').forEach(b => {
     const item = NAV_MENU.find(m => m.label === b.textContent);
     b.classList.toggle('active', item?.key === page);
@@ -159,8 +142,8 @@ window.render = () => {
 
 (async () => {
   applyView();
-  try { await loadSettings(); } catch (e) { console.warn('settings:', e.message); }
-  try { await loadKuGroups(); } catch (e) { console.warn('ku:', e.message); }
-  try { await AUTH.restore(); } catch (e) { console.warn('restore:', e.message); }
+  try { await loadSettings(); } catch (e) { console.warn(e.message); }
+  try { await loadKuGroups(); } catch (e) { console.warn(e.message); }
+  try { await AUTH.restore(); } catch (e) { console.warn(e.message); }
   render();
 })();
