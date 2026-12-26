@@ -51,3 +51,65 @@ window.confirmDialog = (msg) => new Promise(resolve => {
 });
 
 window.badge = (text, cls) => `<span class="badge ${cls || ''}">${esc(text)}</span>`;
+
+window.openFormModal = ({ title, fields, values = {}, submitLabel = 'Simpan', onSubmit }) => {
+  const dlg = document.createElement('dialog');
+  const fieldHtml = fields.map(f => {
+    const val = values[f.name] ?? f.default ?? '';
+    const req = f.required ? 'required' : '';
+    let input = '';
+    if (f.type === 'select') {
+      input = `<select name="${f.name}" ${req}>` + (f.options || []).map(o => {
+        const v = Array.isArray(o) ? o[0] : o;
+        const l = Array.isArray(o) ? o[1] : o;
+        return `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`;
+      }).join('') + `</select>`;
+    } else if (f.type === 'textarea') {
+      input = `<textarea name="${f.name}" ${req} placeholder="${esc(f.placeholder || '')}">${esc(val)}</textarea>`;
+    } else {
+      input = `<input name="${f.name}" type="${f.type || 'text'}" value="${esc(val)}" ${req} placeholder="${esc(f.placeholder || '')}" ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} ${f.step != null ? `step="${f.step}"` : ''} ${f.readonly ? 'readonly' : ''}>`;
+    }
+    return `<div class="field ${f.full ? 'full' : ''}" style="${f.full ? 'grid-column:1/-1' : ''}">
+      <label>${esc(f.label)}${f.required ? ' *' : ''}</label>${input}
+    </div>`;
+  }).join('');
+
+  dlg.innerHTML = `
+    <form method="dialog">
+      <div class="modal-head"><h2>${esc(title)}</h2></div>
+      <div class="modal-body"><div class="form-grid">${fieldHtml}</div></div>
+      <div class="modal-foot">
+        <button type="button" class="btn secondary" data-act="cancel">Batal</button>
+        <button type="submit" class="btn" data-act="save">${esc(submitLabel)}</button>
+      </div>
+    </form>`;
+  document.body.appendChild(dlg);
+  dlg.showModal();
+
+  const form = dlg.querySelector('form');
+  dlg.querySelector('[data-act="cancel"]').onclick = () => dlg.close();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const saveBtn = dlg.querySelector('[data-act="save"]');
+    saveBtn.disabled = true;
+    const oldText = saveBtn.textContent;
+    saveBtn.textContent = 'Menyimpan...';
+    try {
+      const fd = new FormData(form);
+      const out = {};
+      fields.forEach(f => {
+        let v = fd.get(f.name);
+        if (f.type === 'number' && v !== '' && v !== null) v = Number(v);
+        out[f.name] = v;
+      });
+      await onSubmit(out);
+      dlg.close();
+    } catch (err) {
+      toast(err.message || String(err), true);
+    } finally {
+      saveBtn.disabled = false;
+      saveBtn.textContent = oldText;
+    }
+  };
+  dlg.addEventListener('close', () => dlg.remove());
+};
