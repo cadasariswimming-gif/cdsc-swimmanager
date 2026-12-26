@@ -51,6 +51,15 @@ window.confirmDialog = (msg) => new Promise(resolve => {
 });
 
 window.badge = (text, cls) => `<span class="badge ${cls || ''}">${esc(text)}</span>`;
+window.fmtDate = (d) => d ? new Date(d + 'T12:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : '-';
+window.fmtMoney = (n) => 'Rp' + Number(n || 0).toLocaleString('id-ID');
+window.todayStr = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+window.ymNow = () => todayStr().slice(0, 7);
+window.ymLabel = (ym) => {
+  if (!ym) return '-';
+  const [y, m] = ym.split('-');
+  return ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'][+m - 1] + ' ' + y;
+};
 
 window.openFormModal = ({ title, fields, values = {}, submitLabel = 'Simpan', onSubmit }) => {
   const dlg = document.createElement('dialog');
@@ -112,4 +121,25 @@ window.openFormModal = ({ title, fields, values = {}, submitLabel = 'Simpan', on
     }
   };
   dlg.addEventListener('close', () => dlg.remove());
+};
+
+window.exportXlsx = (filename, sheetName, rows) => {
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, sheetName);
+  XLSX.writeFile(wb, filename);
+};
+
+window.openWa = (phone, text) => {
+  if (!phone) throw new Error('Nomor WhatsApp belum diisi');
+  let p = String(phone).replace(/\D/g, '');
+  if (p.startsWith('0')) p = '62' + p.slice(1);
+  window.open(`https://wa.me/${p}?text=${encodeURIComponent(text)}`, '_blank');
+};
+
+window.waTemplate = (key, vars = {}) => {
+  const tpl = STATE.settings?.wa_templates?.[key]
+    || 'Halo Ayah/Bunda {nama_ortu}, informasi mengenai {nama_atlet} di {nama_klub}. Terima kasih.';
+  const all = { nama_klub: STATE.settings?.club_name || 'CDSC', ...vars };
+  return tpl.replace(/\{(\w+)\}/g, (_, k) => all[k] ?? '');
 };
