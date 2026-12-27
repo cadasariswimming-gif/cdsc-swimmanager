@@ -459,14 +459,52 @@ window.PAGES.settings = () => {
     }
   };
 
+  const syncStaffRole = async (email, name, role, coachId = null) => {
+    const { data, error } = await sb.rpc('admin_sync_staff_role', {
+      p_email: email, p_name: name, p_role: role, p_coach_id: coachId
+    });
+    if (error) throw new Error(error.message);
+    return data;
+  };
+
+  const createOrSyncStaff = async ({ name, email, password, role, coach_id }) => {
+    const def = STATE.settings?.default_password || '123456';
+    const pass = password || def;
+    let syncOk = false;
+    try {
+      await syncStaffRole(email, name, role, coach_id || null);
+      syncOk = true;
+    } catch (_) {}
+
+    if (!syncOk) {
+      try {
+        await callAdminUsers({
+          action: 'create_user',
+          email: email.trim(),
+          password: pass,
+          role,
+          name: name.trim(),
+          coach_id: coach_id || undefined
+        });
+      } catch (e) {
+        if (!/already|exists|registered/i.test(e.message)) throw e;
+      }
+      await syncStaffRole(email, name, role, coach_id || null);
+    }
+    toast(`Akun ${name} (${role}) siap. Password: ${pass}`);
+  };
+
   const renderAccounts = async () => {
-    const [rRes, aRes] = await Promise.all([
+    const [rRes, aRes, cRes] = await Promise.all([
       sb.from('user_roles').select('*').order('created_at'),
-      sb.from('athletes').select('id,name,status,auth_user_id,parent_name,parent_phone,approved,requested_tariff,created_at').order('created_at', { ascending: false })
+      sb.from('athletes').select('id,name,status,auth_user_id,parent_name,parent_phone,approved,requested_tariff,created_at').order('created_at', { ascending: false }),
+      sb.from('coaches').select('id,name,phone,status,auth_user_id').order('name')
     ]);
     const allAth = aRes.data || [];
+    const allCoaches = cRes.data || [];
     const pending = allAth.filter(a => !a.approved || a.status === 'Menunggu aktivasi');
     const noAcc = allAth.filter(a => a.approved && !a.auth_user_id && a.status === 'Aktif');
+    const unlinkedCoaches = allCoaches.filter(c => !c.auth_user_id);
 
     box.innerHTML = `
       <h3>Pendaftar Baru Menunggu Persetujuan (${pending.length})</h3>
@@ -478,11 +516,19 @@ window.PAGES.settings = () => {
         </tr>`).join('') || '<tr><td colspan="6"><div class="empty">Tidak ada pendaftar baru.</div></td></tr>'}
       </tbody></table></div>
 
-      <h3 style="margin-top:20px">Akun Staf</h3>
+      <h3 style="margin-top:20px">Akun Staf & Pelatih (${(rRes.data || []).length})</h3>
       <div class="table-wrap"><table><thead><tr><th>Nama</th><th>Email</th><th>Role</th><th class="no-print">Aksi</th></tr></thead><tbody>
-        ${(rRes.data || []).map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email || '-')}</td><td>${badge(u.role, 'blue')}</td><td class="no-print" data-uid="${u.user_id}"></td></tr>`).join('') || '<tr><td colspan="4"><div class="empty">Belum ada staf.</div></td></tr>'}
+        ${(rRes.data || []).map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email || '-')}</td><td>${badge(u.role, 'blue')}</td><td class="no-print" data-uid="${u.user_id}"></td></tr>`).join('') || '<tr><td colspan="4"><div class="empty">Belum ada staf/pelatih.</div></td></tr>'}
       </tbody></table></div>
       ${isSuper ? `<div style="margin-top:10px" class="no-print" id="staffAddWrap"></div>` : ''}
+
+      <h3 style="margin-top:20px">Pelatih Belum Terhubung Akun (${unlinkedCoaches.length})</h3>
+      <div class="table-wrap"><table><thead><tr><th>ID</th><th>Nama Pelatih</th><th>No. HP</th><th class="no-print">Aksi</th></tr></thead><tbody>
+        ${unlinkedCoaches.map(c => `<tr>
+          <td><b>${esc(c.id)}</b></td><td>${esc(c.name)}</td><td>${esc(c.phone || '-')}</td>
+          <td class="no-print" data-coach="${c.id}"></td>
+        </tr>`).join('') || '<tr><td colspan="4"><div class="empty">Semua pelatih sudah punya akun login.</div></td></tr>'}
+      </tbody></table></div>
 
       <h3 style="margin-top:20px">Atlet Aktif Belum Memiliki Akun (${noAcc.length})</h3>
       <div class="table-wrap"><table><thead><tr><th>ID</th><th>Nama</th><th>Status</th><th>Ortu</th><th class="no-print">Aksi</th></tr></thead><tbody>
@@ -517,23 +563,61 @@ window.PAGES.settings = () => {
           toast('Password direset');
         }, 'secondary', true));
       });
+
       const staffWrap = box.querySelector('#staffAddWrap');
       if (staffWrap) {
-        staffWrap.append(btn('+ Tambah Staf (Email)', () => openFormModal({
-          title: 'Tambah Staf',
-          fields: [
-            { name: 'name', label: 'Nama', required: true },
-            { name: 'email', label: 'Email', type: 'email', required: true },
-            { name: 'password', label: 'Password', required: true, default: '123456' },
-            { name: 'role', label: 'Role', type: 'select', options: [['super', 'Super Admin'], ['field', 'Admin Lapangan'], ['finance', 'Admin Keuangan'], ['coach', 'Pelatih']], required: true }
-          ],
-          onSubmit: async v => {
-            await callAdminUsers({ action: 'create_user', email: v.email.trim(), password: v.password, role: v.role, name: v.name.trim() });
-            toast('Staf dibuat'); renderAccounts();
-          }
+        staffWrap.append(btn('+ Tambah Staf / Pelatih (Email)', () => {
+          const coachOptions = [['', '— Tidak ditautkan —'], ...allCoaches.map(c => [c.id, `${c.name} (${c.id})`])];
+          openFormModal({
+            title: 'Tambah Staf / Pelatih',
+            fields: [
+              { name: 'name', label: 'Nama', required: true },
+              { name: 'email', label: 'Email', type: 'email', required: true },
+              { name: 'password', label: 'Password', required: true, default: '123456' },
+              { name: 'role', label: 'Role', type: 'select', options: [['super', 'Super Admin'], ['field', 'Admin Lapangan'], ['finance', 'Admin Keuangan'], ['coach', 'Pelatih']], required: true },
+              { name: 'coach_id', label: 'Tautkan ke Data Pelatih (opsional)', type: 'select', options: coachOptions }
+            ],
+            values: { role: 'coach', password: '123456', coach_id: '' },
+            onSubmit: async v => {
+              await createOrSyncStaff({
+                name: v.name.trim(),
+                email: v.email.trim().toLowerCase(),
+                password: v.password,
+                role: v.role,
+                coach_id: v.coach_id || null
+              });
+              renderAccounts();
+            }
+          });
         }), 'primary', true));
       }
     }
+
+    unlinkedCoaches.forEach(c => {
+      const td = box.querySelector(`td[data-coach="${c.id}"]`);
+      if (!td || !isSuper) return;
+      td.append(btn('Buat / Sinkron Akun', () => {
+        const def = STATE.settings?.default_password || '123456';
+        openFormModal({
+          title: `Akun Pelatih - ${c.name}`,
+          fields: [
+            { name: 'email', label: 'Email Login', type: 'email', required: true, full: true },
+            { name: 'password', label: 'Password', required: true, default: def }
+          ],
+          values: { email: c.id.toLowerCase() + CDSC.EMAIL_DOMAIN, password: def },
+          onSubmit: async v => {
+            await createOrSyncStaff({
+              name: c.name,
+              email: v.email.trim().toLowerCase(),
+              password: v.password,
+              role: 'coach',
+              coach_id: c.id
+            });
+            renderAccounts();
+          }
+        });
+      }, 'primary', true));
+    });
 
     noAcc.forEach(a => {
       const td = box.querySelector(`td[data-aid="${a.id}"]`);
