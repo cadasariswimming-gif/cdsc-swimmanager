@@ -76,7 +76,7 @@ window.FINANCE_TABS.receipts = {
             ctx.refresh();
           }
         });
-      }), 'primary'));
+      }, 'primary'));
     }
 
     receipts.forEach(r => {
