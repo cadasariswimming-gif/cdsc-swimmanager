@@ -94,7 +94,7 @@ window.PAGES.finance = () => {
             renderPackages();
           }
         });
-      }), 'primary'));
+      }, 'primary'));
     }
 
     packages.forEach(p => {
@@ -179,7 +179,7 @@ window.PAGES.finance = () => {
             toast('Pembayaran dicatat'); renderReceipts();
           }
         });
-      }), 'primary'));
+      }, 'primary'));
     }
 
     receipts.forEach(r => {
@@ -288,11 +288,9 @@ window.PAGES.finance = () => {
     cattMonth.forEach(c => countByCoach[c.coach_id] = (countByCoach[c.coach_id] || 0) + 1);
 
     const coachPayees = (coachesRes.data || []).filter(c => c.status === 'Aktif');
-    const hpMap = {};
-    (hpRes.data || []).forEach(h => hpMap[`${h.payee_id}|${h.month}|${h.year}`] = h);
 
     box.innerHTML = `
-      <p class="subtext">Honor bulan ${ymLabel(ym)}: jumlah sesi selesai × tarif per sesi pelatih. Klik "Simpan/Bayar" agar otomatis masuk Buku Kas sebagai pengeluaran.</p>
+      <p class="subtext">Honor bulan ${ymLabel(ym)}: jumlah sesi selesai × tarif per sesi pelatih. Klik "Rekap & Bayar" agar otomatis masuk Buku Kas sebagai pengeluaran.</p>
       <div class="table-wrap"><table>
         <thead><tr><th>Pelatih</th><th>Tarif / Sesi</th><th>Sesi Selesai (${ymLabel(ym)})</th><th>Honor Pokok</th><th>Status</th><th class="no-print">Aksi</th></tr></thead>
         <tbody>
@@ -335,7 +333,7 @@ window.PAGES.finance = () => {
       const cnt = countByCoach[c.id] || 0;
       const rate = Number(c.session_rate || 0);
       const base = cnt * rate;
-      td.append(btn('Rekap & Bayar', async () => {
+      td.append(btn('Rekap & Bayar', () => {
         openFormModal({
           title: `Honor ${c.name} - ${ymLabel(ym)}`,
           fields: [
@@ -347,7 +345,6 @@ window.PAGES.finance = () => {
           ],
           submitLabel: 'Simpan & Tandai Dibayar',
           onSubmit: async v => {
-            // ensure payee exists
             const { data: existingPayee } = await sb.from('honor_payees').select('*').eq('coach_id', c.id).maybeSingle();
             let payeeId = existingPayee?.id;
             if (!payeeId) {
@@ -426,5 +423,5 @@ window.PAGES.finance = () => {
 
   drawSubs();
   renderActive();
-  return [head, tabBar, box];
-};  //
+  return [head, subBar, box];
+};
