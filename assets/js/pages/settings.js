@@ -1,5 +1,5 @@
 window.PAGES = window.PAGES || {};
-window.PAGES.settings = () => {
+window.PAGES.settings = () => { ... };
   const isSuper = STATE.role === 'super';
   const head = el('div', `<div><h1>Settings</h1><p>Pengaturan klub, KU, tarif, template WA, honor, dan akun pengguna.</p></div>`, 'page-head');
   const tabBar = el('div', '', 'toolbar');
