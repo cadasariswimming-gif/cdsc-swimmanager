@@ -1,13 +1,14 @@
 window.PAGES = window.PAGES || {};
 window.PAGES.settings = () => {
   const isSuper = STATE.role === 'super';
-  const head = el('div', `<div><h1>Settings</h1><p>Pengaturan klub, KU, tarif, template WA, honor, dan akun pengguna.</p></div>`, 'page-head');
+  const head = el('div', `<div><h1>Settings</h1><p>Pengaturan klub, pendaftaran, KU, tarif, template WA, honor, dan akun pengguna.</p></div>`, 'page-head');
   const tabBar = el('div', '', 'toolbar');
   tabBar.style.marginBottom = '14px';
   const box = el('div', `<div class="empty">Memuat...</div>`, 'box');
 
   const tabs = [
     ['profile', 'Profil Klub'],
+    ['registration', 'Pendaftaran'],
     ['ku', 'Kelompok Umur (KU)'],
     ['tariffs', 'Tarif & Paket'],
     ['wa', 'Template WA'],
@@ -109,6 +110,38 @@ window.PAGES.settings = () => {
     } else {
       box.append(el('p', 'Hanya Super Admin yang dapat mengubah pengaturan klub.', 'subtext'));
     }
+  };
+
+  const renderRegistration = () => {
+    const s = STATE.settings || {};
+    box.innerHTML = `
+      <div class="form-grid">
+        <div class="field"><label>Pendaftaran Mandiri</label>
+          <select id="reg_open">
+            <option value="true" ${s.registration_open !== false ? 'selected' : ''}>Dibuka</option>
+            <option value="false" ${s.registration_open === false ? 'selected' : ''}>Ditutup</option>
+          </select>
+        </div>
+        <div class="field"><label>Nomor WA Admin Pendaftaran</label>
+          <input id="reg_wa" value="${esc(s.registration_admin_wa || s.club_wa || '')}" placeholder="08xxxxxxxxxx">
+        </div>
+        <div class="field" style="grid-column:1/-1"><label>Keterangan di Halaman Pendaftaran</label>
+          <textarea id="reg_info" rows="3">${esc(s.registration_info || 'Isi data calon atlet. Admin akan menghubungi setelah pendaftaran disetujui.')}</textarea>
+        </div>
+      </div>`;
+    if (isSuper) {
+      box.append(btn('Simpan Pengaturan Pendaftaran', async () => {
+        const payload = {
+          registration_open: $('reg_open').value === 'true',
+          registration_admin_wa: $('reg_wa').value.trim(),
+          registration_info: $('reg_info').value.trim()
+        };
+        const { error } = await sb.from('settings').update(payload).eq('id', 1);
+        if (error) throw new Error(error.message);
+        await loadSettings(); toast('Pengaturan pendaftaran disimpan');
+      }, 'primary'));
+    }
+    box.append(el('p', 'Pendaftar baru akan muncul di tab Akun & Role untuk disetujui. Setelah disetujui, status atlet langsung Aktif dan akun login dibuat.', 'subtext'));
   };
 
   const renderKu = async () => {
@@ -235,14 +268,17 @@ window.PAGES.settings = () => {
   const renderWa = () => {
     const t = STATE.settings?.wa_templates || {};
     const keys = [
-      ['reminder', 'Template Pengingat Paket / Umum'],
-      ['invoice', 'Template Tagihan'],
-      ['attendance', 'Template Presensi'],
-      ['report', 'Template Raport / Perkembangan']
+      ['reminder', 'Pengingat Paket / Umum'],
+      ['invoice', 'Tagihan'],
+      ['attendance', 'Presensi'],
+      ['daily_recap', 'Rekap Harian / Terima Kasih Latihan'],
+      ['report', 'Raport / Perkembangan'],
+      ['registration_received', 'Pendaftaran Diterima'],
+      ['account_approved', 'Akun Disetujui (ID & Password)']
     ];
-    box.innerHTML = `<p class="subtext">Gunakan variabel: <code>{nama_ortu}</code>, <code>{nama_atlet}</code>, <code>{nama_klub}</code>, <code>{sisa_sesi}</code>, <code>{jenis_tagihan}</code>, <code>{tagihan}</code>, <code>{status_presensi}</code>, <code>{tanggal}</code>, <code>{link_raport}</code></p>
+    box.innerHTML = `<p class="subtext">Variabel umum: <code>{nama_ortu}</code>, <code>{nama_atlet}</code>, <code>{nama_klub}</code>, <code>{tanggal}</code>, <code>{status_presensi}</code>, <code>{paket}</code>, <code>{sisa_sesi}</code>, <code>{progres}</code>, <code>{id_atlet}</code>, <code>{password}</code>, <code>{jenis_tagihan}</code>, <code>{tagihan}</code>, <code>{link_raport}</code></p>
       <div class="form-grid">${keys.map(([k, l]) => `
-        <div class="field" style="grid-column:1/-1"><label>${l}</label><textarea id="wa_${k}" rows="3">${esc(t[k] || '')}</textarea></div>
+        <div class="field" style="grid-column:1/-1"><label>Template ${l}</label><textarea id="wa_${k}" rows="3">${esc(t[k] || '')}</textarea></div>
       `).join('')}</div>`;
     if (isSuper) {
       box.append(btn('Simpan Template WA', async () => {
@@ -322,27 +358,72 @@ window.PAGES.settings = () => {
     }
   };
 
+  const approveAthlete = async (a) => {
+    const def = STATE.settings?.default_password || '123456';
+    if (!await confirmDialog(`Setujui pendaftaran ${a.name}?\nStatus akan Aktif dan akun login dibuat dengan password awal: ${def}`)) return;
+    try {
+      await callAdminUsers({
+        action: 'create_user',
+        email: a.id.toLowerCase() + CDSC.EMAIL_DOMAIN,
+        password: def,
+        role: 'athlete',
+        name: a.name,
+        athlete_id: a.id
+      });
+      const { error } = await sb.from('athletes').update({ status: 'Aktif', approved: true }).eq('id', a.id);
+      if (error) throw new Error(error.message);
+      toast(`Pendaftaran ${a.name} disetujui. ID: ${a.id}, Password: ${def}`);
+      renderAccounts();
+    } catch (e) {
+      toast('Gagal approve: ' + e.message, true);
+    }
+  };
+
   const renderAccounts = async () => {
     const [rRes, aRes] = await Promise.all([
       sb.from('user_roles').select('*').order('created_at'),
-      sb.from('athletes').select('id,name,status,auth_user_id,parent_name,parent_phone').order('name')
+      sb.from('athletes').select('id,name,status,auth_user_id,parent_name,parent_phone,approved,created_at').order('created_at', { ascending: false })
     ]);
-    const noAcc = (aRes.data || []).filter(a => !a.auth_user_id);
+    const allAth = aRes.data || [];
+    const pending = allAth.filter(a => !a.approved || a.status === 'Menunggu aktivasi');
+    const noAcc = allAth.filter(a => a.approved && !a.auth_user_id && a.status === 'Aktif');
+
     box.innerHTML = `
-      <h3>Akun Staf</h3>
+      <h3>Pendaftar Baru Menunggu Persetujuan (${pending.length})</h3>
+      <div class="table-wrap"><table><thead><tr><th>ID</th><th>Nama</th><th>Ortu / HP</th><th>Status</th><th class="no-print">Aksi</th></tr></thead><tbody>
+        ${pending.map(a => `<tr>
+          <td><b>${esc(a.id)}</b></td><td>${esc(a.name)}</td><td>${esc(a.parent_name || '-')} / ${esc(a.parent_phone || '-')}</td>
+          <td>${badge(a.status, 'amber')}</td><td class="no-print" data-pend="${a.id}"></td>
+        </tr>`).join('') || '<tr><td colspan="5"><div class="empty">Tidak ada pendaftar baru.</div></td></tr>'}
+      </tbody></table></div>
+
+      <h3 style="margin-top:20px">Akun Staf</h3>
       <div class="table-wrap"><table><thead><tr><th>Nama</th><th>Email</th><th>Role</th><th class="no-print">Aksi</th></tr></thead><tbody>
         ${(rRes.data || []).map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email || '-')}</td><td>${badge(u.role, 'blue')}</td><td class="no-print" data-uid="${u.user_id}"></td></tr>`).join('') || '<tr><td colspan="4"><div class="empty">Belum ada staf.</div></td></tr>'}
       </tbody></table></div>
       ${isSuper ? `<div style="margin-top:10px" class="no-print" id="staffAddWrap"></div>` : ''}
 
-      <h3 style="margin-top:20px">Atlet Belum Memiliki Akun (${noAcc.length})</h3>
+      <h3 style="margin-top:20px">Atlet Aktif Belum Memiliki Akun (${noAcc.length})</h3>
       <div class="table-wrap"><table><thead><tr><th>ID</th><th>Nama</th><th>Status</th><th>Ortu</th><th class="no-print">Aksi</th></tr></thead><tbody>
         ${noAcc.map(a => `<tr>
           <td><b>${esc(a.id)}</b></td><td>${esc(a.name)}</td><td>${esc(a.status)}</td><td>${esc(a.parent_name || '-')} (${esc(a.parent_phone || '-')})</td>
           <td class="no-print" data-aid="${a.id}"></td>
-        </tr>`).join('') || '<tr><td colspan="5"><div class="empty">Semua atlet sudah punya akun login.</div></td></tr>'}
+        </tr>`).join('') || '<tr><td colspan="5"><div class="empty">Semua atlet aktif sudah punya akun login.</div></td></tr>'}
       </tbody></table></div>
       ${(isSuper || STATE.role === 'field') && noAcc.length ? `<div style="margin-top:10px" class="no-print" id="bulkAccWrap"></div>` : ''}`;
+
+    pending.forEach(a => {
+      const td = box.querySelector(`td[data-pend="${a.id}"]`);
+      if (!td) return;
+      if (isSuper || STATE.role === 'field') {
+        td.append(btn('Setujui & Aktifkan', () => approveAthlete(a), 'primary', true), ' ');
+        td.append(btn('Tolak', async () => {
+          if (!await confirmDialog(`Tolak dan hapus pendaftaran ${a.name}?`)) return;
+          await sb.from('athletes').delete().eq('id', a.id);
+          renderAccounts(); toast('Pendaftaran ditolak');
+        }, 'danger', true));
+      }
+    });
 
     if (isSuper) {
       (rRes.data || []).forEach(u => {
@@ -429,6 +510,7 @@ window.PAGES.settings = () => {
 
   const renderActive = () => {
     if (active === 'profile') renderProfile();
+    else if (active === 'registration') renderRegistration();
     else if (active === 'ku') renderKu();
     else if (active === 'tariffs') renderTariffs();
     else if (active === 'wa') renderWa();
