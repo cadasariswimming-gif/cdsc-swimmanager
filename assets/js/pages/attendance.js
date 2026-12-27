@@ -29,6 +29,64 @@ window.PAGES.attendance = () => {
     return data || [];
   };
 
+  const allocLabel = (v) => v === 'package' ? 'Paket' : v === 'extra' ? 'Extra' : v === 'pending' ? 'Pending' : v === 'free' ? 'Free' : '-';
+
+  const saveAthleteAttendance = async (session, athleteId, status, existing) => {
+    const prevStatus = existing?.status || null;
+    let pkgId = existing?.package_id || null;
+    let allocType = existing?.alloc_type || null;
+    let invId = existing?.invoice_id || null;
+
+    if (prevStatus === status && (status !== 'Hadir' || pkgId)) return;
+
+    if (prevStatus === 'Hadir' && status !== 'Hadir' && pkgId) {
+      if (allocType === 'package') {
+        const { data: pkg } = await sb.from('packages').select('used').eq('id', pkgId).maybeSingle();
+        if (pkg) {
+          await sb.from('packages').update({ used: Math.max(0, Number(pkg.used || 0) - 1) }).eq('id', pkgId);
+        }
+      }
+      pkgId = null; allocType = null; invId = null;
+    }
+
+    if (status === 'Hadir' && !pkgId) {
+      const { data: pkgs } = await sb.from('packages')
+        .select('*')
+        .eq('athlete_id', athleteId)
+        .eq('status', 'Aktif')
+        .order('valid_until', { ascending: true });
+
+      const pkg = (pkgs || []).find(p => {
+        const sisa = Number(p.snapshot_sessions || 0) + Number(p.carry_in || 0) - Number(p.used || 0);
+        return sisa > 0;
+      });
+
+      if (pkg) {
+        pkgId = pkg.id;
+        allocType = 'package';
+        invId = pkg.invoice_id || null;
+        await sb.from('packages').update({ used: Number(pkg.used || 0) + 1 }).eq('id', pkg.id);
+      } else {
+        pkgId = null;
+        allocType = 'extra';
+        invId = null;
+        toast('Sisa paket habis — presensi dicatat sebagai Extra', true);
+      }
+    }
+
+    const payload = {
+      session_id: session.id,
+      athlete_id: athleteId,
+      status,
+      package_id: pkgId,
+      alloc_type: allocType,
+      invoice_id: invId
+    };
+
+    const { error } = await sb.from('attendance').upsert(payload, { onConflict: 'session_id,athlete_id' });
+    if (error) throw new Error(error.message);
+  };
+
   const renderSessions = async () => {
     const sessions = await loadSessions();
     box.innerHTML = `
@@ -98,6 +156,7 @@ window.PAGES.attendance = () => {
     const athletes = athRes.data || [];
     const attendance = attRes.data || [];
     const selected = STATE._attSession || sessions[0]?.id || '';
+    const curSession = sessions.find(s => s.id === selected);
     const currentAtt = attendance.filter(a => a.session_id === selected);
     const mapAtt = {}; currentAtt.forEach(a => mapAtt[a.athlete_id] = a);
 
@@ -109,7 +168,7 @@ window.PAGES.attendance = () => {
         </select>
       </div>
       <div class="table-wrap"><table>
-        <thead><tr><th>Atlet</th><th>Program</th><th>Status</th><th>Catatan</th><th class="no-print">Aksi</th></tr></thead>
+        <thead><tr><th>Atlet</th><th>Program</th><th>Status</th><th>Alokasi</th><th>Catatan</th><th class="no-print">Aksi</th></tr></thead>
         <tbody>
           ${athletes.map(a => {
             const cur = mapAtt[a.id];
@@ -118,37 +177,36 @@ window.PAGES.attendance = () => {
               <td><b>${esc(a.name)}</b><div class="subtext" style="margin:0">${esc(a.id)}</div></td>
               <td>${esc(a.program)}</td>
               <td>${badge(st, st === 'Hadir' ? 'green' : st === 'Izin' || st === 'Sakit' ? 'amber' : st === 'Alpa' ? 'red' : 'blue')}</td>
+              <td>${allocLabel(cur?.alloc_type)}</td>
               <td>${esc(cur?.note || '-')}</td>
               <td class="no-print" data-aid="${a.id}"></td>
             </tr>`;
-          }).join('') || '<tr><td colspan="5"><div class="empty">Belum ada atlet aktif.</div></td></tr>'}
+          }).join('') || '<tr><td colspan="6"><div class="empty">Belum ada atlet aktif.</div></td></tr>'}
         </tbody>
       </table></div>`;
 
     const sel = $('attSessionSel');
     if (sel) sel.onchange = () => { STATE._attSession = sel.value; renderAthleteAttendance(); };
 
-    if (!canEdit || !selected) return;
+    if (!canEdit || !curSession) return;
     athletes.forEach(a => {
       const td = box.querySelector(`td[data-aid="${a.id}"]`);
       if (!td) return;
+      const existing = mapAtt[a.id];
+
       td.append(btn('Hadir', async () => {
-        await sb.from('attendance').upsert({
-          session_id: selected, athlete_id: a.id, status: 'Hadir'
-        }, { onConflict: 'session_id,athlete_id' });
-        renderAthleteAttendance(); toast('Presensi disimpan');
+        await saveAthleteAttendance(curSession, a.id, 'Hadir', existing);
+        renderAthleteAttendance(); toast('Presensi Hadir disimpan & paket dipotong');
       }, 'primary', true), ' ');
+
       td.append(btn('Izin', async () => {
-        await sb.from('attendance').upsert({
-          session_id: selected, athlete_id: a.id, status: 'Izin'
-        }, { onConflict: 'session_id,athlete_id' });
-        renderAthleteAttendance(); toast('Presensi disimpan');
+        await saveAthleteAttendance(curSession, a.id, 'Izin', existing);
+        renderAthleteAttendance(); toast('Presensi Izin disimpan');
       }, 'secondary', true), ' ');
+
       td.append(btn('Alpa', async () => {
-        await sb.from('attendance').upsert({
-          session_id: selected, athlete_id: a.id, status: 'Alpa'
-        }, { onConflict: 'session_id,athlete_id' });
-        renderAthleteAttendance(); toast('Presensi disimpan');
+        await saveAthleteAttendance(curSession, a.id, 'Alpa', existing);
+        renderAthleteAttendance(); toast('Presensi Alpa disimpan');
       }, 'danger', true));
     });
   };
