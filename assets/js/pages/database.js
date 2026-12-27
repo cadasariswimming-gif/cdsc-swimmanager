@@ -40,15 +40,14 @@ window.PAGES.database = () => {
   const generateAthleteId = (gender, dateStr) => {
     const d = dateStr ? new Date(dateStr) : new Date();
     const ymm = String(d.getFullYear()).slice(-2) + String(d.getMonth() + 1).padStart(2, '0');
-    const prefix = ymm + gender;
     let max = 0;
     athletes.forEach(a => {
-      if (a.id && a.id.startsWith(prefix)) {
-        const n = parseInt(a.id.slice(prefix.length), 10) || 0;
+      if (a.id && a.id.length === 8 && a.id.startsWith(ymm) && /^\d{3}[LP]$/.test(a.id.slice(4))) {
+        const n = parseInt(a.id.slice(4, 7), 10) || 0;
         if (n > max) max = n;
       }
     });
-    return prefix + String(max + 1).padStart(3, '0');
+    return ymm + String(max + 1).padStart(3, '0') + gender;
   };
 
   const generateCoachId = () => {
