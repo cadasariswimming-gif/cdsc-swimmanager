@@ -106,12 +106,14 @@ window.PAGES.registration = () => {
         const bd = v.birth_date;
         const join = todayStr();
         const ymm = join.slice(2, 4) + join.slice(5, 7);
-        const prefix = ymm + v.gender;
         let max = 0;
         athletes.forEach(a => {
-          if (a.id && a.id.startsWith(prefix)) max = Math.max(max, parseInt(a.id.slice(prefix.length), 10) || 0);
+          if (a.id && a.id.length === 8 && a.id.startsWith(ymm) && /^\d{3}[LP]$/.test(a.id.slice(4))) {
+            const n = parseInt(a.id.slice(4, 7), 10) || 0;
+            if (n > max) max = n;
+          }
         });
-        const newId = prefix + String(max + 1).padStart(3, '0');
+        const newId = ymm + String(max + 1).padStart(3, '0') + v.gender;
         const ku = calcKu(bd);
         const status = v.create_account === 'ya' ? 'Aktif' : 'Menunggu aktivasi';
         const payload = {
