@@ -1,14 +1,34 @@
 const NAV_MENU = [
-  { key: 'dashboard',   label: 'Dashboard',   roles: ['super','field','finance','coach','athlete'] },
-  { key: 'registration',label: 'Pendaftaran', roles: ['super','field'] },
-  { key: 'database',    label: 'Database',    roles: ['super','field'] },
-  { key: 'attendance',  label: 'Presensi',    roles: ['super','field','coach','athlete'] },
-  { key: 'development', label: 'Perkembangan',roles: ['super','coach','athlete'] },
-  { key: 'finance',     label: 'Pembayaran',  roles: ['super','finance'] },
-  { key: 'cashbook',    label: 'Buku Kas',    roles: ['super','finance'] },
-  { key: 'report',      label: 'Raport',      roles: ['super','field','finance','coach','athlete'] },
-  { key: 'settings',    label: 'Settings',    roles: ['super','field','finance','coach','athlete'] }
+  { key: 'dashboard',   label: 'Dashboard' },
+  { key: 'registration',label: 'Pendaftaran' },
+  { key: 'database',    label: 'Database' },
+  { key: 'attendance',  label: 'Presensi' },
+  { key: 'development', label: 'Perkembangan' },
+  { key: 'finance',     label: 'Pembayaran' },
+  { key: 'cashbook',    label: 'Buku Kas' },
+  { key: 'report',      label: 'Raport' },
+  { key: 'settings',    label: 'Settings' }
 ];
+
+const DEFAULT_LANDING = {
+  super: 'dashboard',
+  field: 'registration',
+  finance: 'finance',
+  coach: 'attendance',
+  athlete: 'attendance'
+};
+
+window.getAllowedMenus = (role) => {
+  const allowed = STATE.permissions?.[role] || DEFAULT_PERMISSIONS[role] || [];
+  const keys = role === 'super' ? NAV_MENU.map(m => m.key) : allowed;
+  return NAV_MENU.filter(m => keys.includes(m.key));
+};
+
+window.defaultLanding = (role) => {
+  const allowed = getAllowedMenus(role).map(m => m.key);
+  const pref = DEFAULT_LANDING[role] || 'dashboard';
+  return allowed.includes(pref) ? pref : (allowed[0] || 'dashboard');
+};
 
 window.applyView = () => {
   const v = localStorage.getItem('cdsc_view') || 'auto';
@@ -24,8 +44,8 @@ window.setView = (v) => {
 window.restoreSavedPage = () => {
   const saved = localStorage.getItem('cdsc_page');
   if (!saved || !STATE.role) return;
-  const allowed = NAV_MENU.some(m => m.key === saved && m.roles.includes(STATE.role));
-  STATE.activePage = allowed ? saved : 'dashboard';
+  const allowed = getAllowedMenus(STATE.role).map(m => m.key);
+  STATE.activePage = allowed.includes(saved) ? saved : defaultLanding(STATE.role);
 };
 
 window.go = (page) => {
@@ -59,7 +79,7 @@ window.renderLogin = () => {
         <p class="sub">Masukkan ID dan password</p>
         <div class="field"><label>ID / Email</label><input id="loginId" autocomplete="username" placeholder="ID atau email"></div>
         <div class="field"><label>Password</label><input id="loginPass" type="password" autocomplete="current-password" placeholder="Password"></div>
-        <label style="display:flex;gap:6px;align-items:center;font-size:13px;margin:8px 0 12px">
+        <label class="check-row">
           <input type="checkbox" id="loginShowPass" onchange="togglePass('loginPass', this)"> Lihat password
         </label>
         <button class="btn" style="width:100%;justify-content:center" id="loginBtn">Masuk</button>
@@ -75,7 +95,7 @@ window.renderLogin = () => {
     try {
       const user = await AUTH.login($('loginId').value, $('loginPass').value);
       await AUTH.bootSession(user);
-      await loadSettings(); await loadKuGroups();
+      await loadSettings(); await loadKuGroups(); await loadPermissions(); await loadTariffs();
       restoreSavedPage();
       STATE.showRegister = false;
       render();
@@ -95,10 +115,11 @@ window.renderRegister = () => {
   const open = s.registration_open !== false;
   const wa = s.registration_admin_wa || s.club_wa || s.club_phone || '';
   const info = s.registration_info || 'Isi data calon atlet. Admin akan menghubungi setelah pendaftaran disetujui.';
+  const tariffs = STATE.tariffs || [];
 
   $('app').innerHTML = `
     <div class="auth">
-      <div class="auth-card" style="max-width:520px;width:100%">
+      <div class="auth-card" style="max-width:540px;width:100%">
         <div class="brand">
           <div class="mark">${logo}</div>
           <div><b>${esc(short)}</b><small>Pendaftaran Atlet Baru</small></div>
@@ -117,6 +138,14 @@ window.renderRegister = () => {
             <option>Reguler</option><option>Prestasi</option><option>Semi privat</option><option>Privat</option>
           </select>
         </div>
+        <div class="field"><label>Pilihan Paket Latihan</label>
+          <select id="regTariff">
+            ${tariffs.length
+              ? tariffs.map(t => `<option value="${esc(t.code)}">${esc(t.name)} · ${fmtMoney(t.price)} (${t.sessions} sesi)</option>`).join('')
+              : `<option value="">— Belum ada paket aktif —</option>`}
+          </select>
+          <div id="regSummary" class="reg-summary"></div>
+        </div>
         <div class="field"><label>Nama Orang Tua</label><input id="regParent"></div>
         <div class="field"><label>No. WA Orang Tua</label><input id="regPhone"></div>
         <div class="field"><label>Asal Sekolah</label><input id="regSchool"></div>
@@ -131,6 +160,17 @@ window.renderRegister = () => {
       </div>
     </div>`;
 
+  const selT = $('regTariff');
+  const updateSummary = () => {
+    const sum = $('regSummary');
+    if (!sum) return;
+    const t = (STATE.tariffs || []).find(x => x.code === selT?.value);
+    sum.innerHTML = t
+      ? `Paket dipilih: <b>${esc(t.name)}</b> · <b>${fmtMoney(t.price)}</b> · ${t.sessions} sesi`
+      : 'Belum ada paket aktif. Admin akan menentukan paket saat aktivasi.';
+  };
+  if (selT) { selT.onchange = updateSummary; updateSummary(); }
+
   const btnReg = $('regBtn');
   if (btnReg) btnReg.onclick = async () => {
     btnReg.disabled = true; const old = btnReg.textContent; btnReg.textContent = 'Mengirim...';
@@ -144,7 +184,8 @@ window.renderRegister = () => {
         p_parent_name: $('regParent').value.trim() || null,
         p_parent_phone: $('regPhone').value.trim() || null,
         p_school: $('regSchool').value.trim() || null,
-        p_address: $('regAddress').value.trim() || null
+        p_address: $('regAddress').value.trim() || null,
+        p_tariff_code: selT?.value || null
       };
       const { data, error } = await sb.rpc('register_athlete', payload);
       if (error) throw new Error(error.message);
@@ -164,7 +205,7 @@ window.renderRegister = () => {
 
 window.renderShell = () => {
   const role = STATE.role;
-  const menu = NAV_MENU.filter(m => m.roles.includes(role));
+  const menu = getAllowedMenus(role);
   const name = STATE.profile?.name || STATE.profile?.email || 'U';
   const initials = name.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase();
   const logo = STATE.settings?.club_logo ? `<img src="${esc(STATE.settings.club_logo)}" alt="Logo">` : '≈';
@@ -217,8 +258,9 @@ window.renderShell = () => {
 
 window.render = () => {
   if (!STATE.user) { renderLogin(); return; }
-  if (!NAV_MENU.some(m => m.key === STATE.activePage && m.roles.includes(STATE.role))) {
-    STATE.activePage = 'dashboard';
+  const allowed = getAllowedMenus(STATE.role).map(m => m.key);
+  if (!allowed.includes(STATE.activePage)) {
+    STATE.activePage = defaultLanding(STATE.role);
   }
   renderShell();
   const page = STATE.activePage;
@@ -245,6 +287,8 @@ window.render = () => {
   applyView();
   try { await loadSettings(); } catch (e) { console.warn(e.message); }
   try { await loadKuGroups(); } catch (e) { console.warn(e.message); }
+  try { await loadPermissions(); } catch (e) { console.warn(e.message); }
+  try { await loadTariffs(); } catch (e) { console.warn(e.message); }
   try { await AUTH.restore(); } catch (e) { console.warn(e.message); }
   restoreSavedPage();
   render();
