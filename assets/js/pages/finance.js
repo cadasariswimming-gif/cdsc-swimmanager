@@ -426,5 +426,5 @@ window.PAGES.finance = () => {
 
   drawSubs();
   renderActive();
-  return [head, subBar, box];
-};
+  return [head, tabBar, box];
+};  //
