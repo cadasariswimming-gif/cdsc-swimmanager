@@ -55,7 +55,7 @@ window.FINANCE_TABS.expenses = {
             ctx.refresh();
           }
         });
-      }), 'primary'));
+      }, 'primary'));
     }
 
     expenses.forEach(e => {
