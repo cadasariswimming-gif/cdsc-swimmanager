@@ -1,7 +1,7 @@
 window.PAGES = window.PAGES || {};
 window.PAGES.settings = () => {
   const isSuper = STATE.role === 'super';
-  const head = el('div', `<div><h1>Settings</h1><p>Pengaturan klub, pendaftaran, KU, tarif, template WA, honor, dan akun pengguna.</p></div>`, 'page-head');
+  const head = el('div', `<div><h1>Settings</h1><p>Pengaturan klub, pendaftaran, KU, tarif, template WA, honor, hak akses, dan akun pengguna.</p></div>`, 'page-head');
   const tabBar = el('div', '', 'toolbar');
   tabBar.style.marginBottom = '14px';
   const box = el('div', `<div class="empty">Memuat...</div>`, 'box');
@@ -13,6 +13,7 @@ window.PAGES.settings = () => {
     ['tariffs', 'Tarif & Paket'],
     ['wa', 'Template WA'],
     ['honor', 'Honor & Payee'],
+    ['permissions', 'Hak Akses'],
     ['accounts', 'Akun & Role'],
     ['backup', 'Log & Backup']
   ];
@@ -144,7 +145,7 @@ window.PAGES.settings = () => {
         await loadSettings(); toast('Pengaturan pendaftaran disimpan');
       }, 'primary'));
     }
-    box.append(el('p', 'Pendaftar baru akan muncul di tab Akun & Role untuk disetujui. Setelah disetujui, status atlet langsung Aktif dan akun login dibuat.', 'subtext'));
+    box.append(el('p', 'Pilihan paket di form pendaftaran diambil dari Tarif & Paket yang aktif. Tagihan pendaftaran dan tagihan paket dibuat terpisah saat pendaftar disetujui.', 'subtext'));
   };
 
   const renderKu = async () => {
@@ -207,15 +208,16 @@ window.PAGES.settings = () => {
     const { data, error } = await sb.from('tariffs').select('*').order('code');
     if (error) return box.innerHTML = `<div class="empty">${esc(error.message)}</div>`;
     box.innerHTML = `<div class="table-wrap"><table><thead><tr>
-      <th>Kode</th><th>Nama Paket</th><th>Program</th><th>Harga</th><th>Sesi</th><th>Extra/Sesi</th><th>Deposit</th><th class="no-print">Aksi</th>
+      <th>Kode</th><th>Nama Paket</th><th>Program</th><th>Harga</th><th>Sesi</th><th>Extra/Sesi</th><th>Deposit</th><th>Status</th><th class="no-print">Aksi</th>
     </tr></thead><tbody>
       ${(data || []).map(t => `<tr>
         <td><b>${esc(t.code)}</b></td><td>${esc(t.name)}</td><td>${esc(t.program)}</td>
         <td>${fmtMoney(t.price)}</td><td>${t.sessions}</td>
         <td>${t.extra == null ? 'Belum ditetapkan' : fmtMoney(t.extra)}</td>
         <td>${fmtMoney(t.deposit)}</td>
+        <td>${badge(t.active ? 'Aktif' : 'Nonaktif', t.active ? 'green' : 'red')}</td>
         <td class="no-print" data-id="${t.code}"></td>
-      </tr>`).join('') || '<tr><td colspan="8"><div class="empty">Belum ada tarif.</div></td></tr>'}</tbody></table></div>`;
+      </tr>`).join('') || '<tr><td colspan="9"><div class="empty">Belum ada tarif.</div></td></tr>'}</tbody></table></div>`;
     if (isSuper || STATE.role === 'finance') {
       (data || []).forEach(t => {
         const td = box.querySelector(`td[data-id="${t.code}"]`);
@@ -228,18 +230,20 @@ window.PAGES.settings = () => {
             { name: 'price', label: 'Harga (Rp)', type: 'number', required: true, min: 0 },
             { name: 'sessions', label: 'Jumlah Sesi', type: 'number', required: true, min: 1 },
             { name: 'extra', label: 'Extra per Sesi (kosong = belum ditetapkan)', type: 'number', min: 0 },
-            { name: 'deposit', label: 'Deposit Minimal (Rp)', type: 'number', required: true, min: 0 }
+            { name: 'deposit', label: 'Deposit Minimal (Rp)', type: 'number', required: true, min: 0 },
+            { name: 'active', label: 'Status', type: 'select', options: [['true', 'Aktif'], ['false', 'Nonaktif']] }
           ],
-          values: { ...t, extra: t.extra ?? '' },
+          values: { ...t, extra: t.extra ?? '', active: String(t.active) },
           onSubmit: async v => {
             const { error: e2 } = await sb.from('tariffs').update({
               name: v.name.trim(), program: v.program,
               price: Number(v.price), sessions: Number(v.sessions),
               extra: v.extra === '' ? null : Number(v.extra),
-              deposit: Number(v.deposit)
+              deposit: Number(v.deposit),
+              active: v.active === 'true'
             }).eq('code', t.code);
             if (e2) throw new Error(e2.message);
-            renderTariffs(); toast('Tarif diperbarui');
+            await loadTariffs(); renderTariffs(); toast('Tarif diperbarui');
           }
         }), 'secondary', true));
       });
@@ -259,10 +263,10 @@ window.PAGES.settings = () => {
             code: v.code.trim().toUpperCase(), name: v.name.trim(), program: v.program,
             price: Number(v.price), sessions: Number(v.sessions),
             extra: v.extra === '' ? null : Number(v.extra),
-            deposit: Number(v.deposit)
+            deposit: Number(v.deposit), active: true
           });
           if (e2) throw new Error(e2.message);
-          renderTariffs(); toast('Tarif ditambahkan');
+          await loadTariffs(); renderTariffs(); toast('Tarif ditambahkan');
         }
       }), 'primary', true));
     }
@@ -361,9 +365,44 @@ window.PAGES.settings = () => {
     }
   };
 
+  const renderPermissions = async () => {
+    await loadPermissions();
+    const roles = ['field', 'finance', 'coach', 'athlete'];
+    const roleLabels = { field: 'Admin Lapangan', finance: 'Admin Keuangan', coach: 'Pelatih', athlete: 'Atlet' };
+    const menus = NAV_MENU;
+    const perm = STATE.permissions || {};
+    box.innerHTML = `
+      <p class="subtext">Centang menu yang boleh diakses tiap role. Super Admin selalu memiliki akses penuh. Hak akses ini mengatur menu yang tampil di sidebar; pembatasan data tetap mengikuti aturan database.</p>
+      <div class="perm-grid">
+        <table class="perm-table"><thead><tr>
+          <th>Role</th>${menus.map(m => `<th>${esc(m.label)}</th>`).join('')}
+        </tr></thead><tbody>
+          <tr><td>Super Admin</td>${menus.map(() => `<td>✅</td>`).join('')}</tr>
+          ${roles.map(r => `<tr>
+            <td>${roleLabels[r]}</td>
+            ${menus.map(m => `<td><input type="checkbox" data-role="${r}" data-menu="${m.key}" ${((perm[r] || []).includes(m.key)) ? 'checked' : ''}></td>`).join('')}
+          </tr>`).join('')}
+        </tbody></table>
+      </div>`;
+    if (isSuper) {
+      box.append(btn('Simpan Hak Akses', async () => {
+        for (const r of roles) {
+          const checked = [...box.querySelectorAll(`input[data-role="${r}"]:checked`)].map(i => i.dataset.menu);
+          const { error } = await sb.from('role_permissions').upsert({ role: r, menus: checked, updated_at: new Date().toISOString() }, { onConflict: 'role' });
+          if (error) throw new Error(error.message);
+        }
+        await loadPermissions();
+        toast('Hak akses disimpan');
+        render();
+      }, 'primary'));
+    } else {
+      box.append(el('p', 'Hanya Super Admin yang dapat mengubah hak akses.', 'subtext'));
+    }
+  };
+
   const approveAthlete = async (a) => {
     const def = STATE.settings?.default_password || '123456';
-    if (!await confirmDialog(`Setujui pendaftaran ${a.name}?\nStatus akan Aktif dan akun login dibuat dengan password awal: ${def}`)) return;
+    if (!await confirmDialog(`Setujui pendaftaran ${a.name}?\nStatus akan Aktif, akun login dibuat, dan tagihan paket & pendaftaran dibuat.`)) return;
     try {
       await callAdminUsers({
         action: 'create_user',
@@ -373,8 +412,46 @@ window.PAGES.settings = () => {
         name: a.name,
         athlete_id: a.id
       });
-      const { error } = await sb.from('athletes').update({ status: 'Aktif', approved: true }).eq('id', a.id);
-      if (error) throw new Error(error.message);
+
+      const { error: eUp } = await sb.from('athletes').update({ status: 'Aktif', approved: true }).eq('id', a.id);
+      if (eUp) throw new Error(eUp.message);
+
+      const { data: tariffs } = await sb.from('tariffs').select('*');
+      const tariff = (tariffs || []).find(t => t.code === a.requested_tariff);
+
+      if (tariff) {
+        const period = ymNow();
+        const grace = Number(STATE.settings?.carry_over_deadline_day || 15);
+        const [y, m] = period.split('-').map(Number);
+        const nextM = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+        const validUntil = `${nextM}-${String(grace).padStart(2, '0')}`;
+
+        const { data: pkg, error: ePkg } = await sb.from('packages').insert({
+          athlete_id: a.id, code: tariff.code, period, status: 'Aktif',
+          used: 0, carry_in: 0,
+          snapshot_sessions: tariff.sessions, snapshot_name: tariff.name,
+          snapshot_price: tariff.price, snapshot_extra: tariff.extra,
+          snapshot_deposit: tariff.deposit, valid_until: validUntil,
+          activated_at: todayStr()
+        }).select().maybeSingle();
+        if (ePkg) throw new Error(ePkg.message);
+
+        const { data: inv, error: eInv } = await sb.from('invoices').insert({
+          athlete_id: a.id, type: 'Paket latihan', amount: tariff.price,
+          date: todayStr(), package_id: pkg.id
+        }).select().maybeSingle();
+        if (eInv) throw new Error(eInv.message);
+
+        await sb.from('packages').update({ invoice_id: inv.id }).eq('id', pkg.id);
+      }
+
+      const fee = Number(STATE.settings?.registration_fee || 0);
+      if (fee > 0) {
+        await sb.from('invoices').insert({
+          athlete_id: a.id, type: 'Pendaftaran', amount: fee, date: todayStr()
+        });
+      }
+
       toast(`Pendaftaran ${a.name} disetujui. ID: ${a.id}, Password: ${def}`);
       renderAccounts();
     } catch (e) {
@@ -385,7 +462,7 @@ window.PAGES.settings = () => {
   const renderAccounts = async () => {
     const [rRes, aRes] = await Promise.all([
       sb.from('user_roles').select('*').order('created_at'),
-      sb.from('athletes').select('id,name,status,auth_user_id,parent_name,parent_phone,approved,created_at').order('created_at', { ascending: false })
+      sb.from('athletes').select('id,name,status,auth_user_id,parent_name,parent_phone,approved,requested_tariff,created_at').order('created_at', { ascending: false })
     ]);
     const allAth = aRes.data || [];
     const pending = allAth.filter(a => !a.approved || a.status === 'Menunggu aktivasi');
@@ -393,11 +470,12 @@ window.PAGES.settings = () => {
 
     box.innerHTML = `
       <h3>Pendaftar Baru Menunggu Persetujuan (${pending.length})</h3>
-      <div class="table-wrap"><table><thead><tr><th>ID</th><th>Nama</th><th>Ortu / HP</th><th>Status</th><th class="no-print">Aksi</th></tr></thead><tbody>
+      <div class="table-wrap"><table><thead><tr><th>ID</th><th>Nama</th><th>Paket</th><th>Ortu / HP</th><th>Status</th><th class="no-print">Aksi</th></tr></thead><tbody>
         ${pending.map(a => `<tr>
-          <td><b>${esc(a.id)}</b></td><td>${esc(a.name)}</td><td>${esc(a.parent_name || '-')} / ${esc(a.parent_phone || '-')}</td>
+          <td><b>${esc(a.id)}</b></td><td>${esc(a.name)}</td><td>${esc(a.requested_tariff || '-')}</td>
+          <td>${esc(a.parent_name || '-')} / ${esc(a.parent_phone || '-')}</td>
           <td>${badge(a.status, 'amber')}</td><td class="no-print" data-pend="${a.id}"></td>
-        </tr>`).join('') || '<tr><td colspan="5"><div class="empty">Tidak ada pendaftar baru.</div></td></tr>'}
+        </tr>`).join('') || '<tr><td colspan="6"><div class="empty">Tidak ada pendaftar baru.</div></td></tr>'}
       </tbody></table></div>
 
       <h3 style="margin-top:20px">Akun Staf</h3>
@@ -521,6 +599,7 @@ window.PAGES.settings = () => {
     else if (active === 'tariffs') renderTariffs();
     else if (active === 'wa') renderWa();
     else if (active === 'honor') renderHonor();
+    else if (active === 'permissions') renderPermissions();
     else if (active === 'accounts') renderAccounts();
     else renderBackup();
   };
