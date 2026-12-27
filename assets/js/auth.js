@@ -19,6 +19,7 @@ window.AUTH = {
       STATE.profile = roleRow;
       return;
     }
+
     const { data: athlete } = await sb.from('athletes').select('*').eq('auth_user_id', user.id).maybeSingle();
     if (athlete) {
       STATE.user = user;
@@ -26,7 +27,16 @@ window.AUTH = {
       STATE.profile = athlete;
       return;
     }
-    throw new Error('Akun ini belum terdaftar. Hubungi admin.');
+
+    const { data: coach } = await sb.from('coaches').select('*').eq('auth_user_id', user.id).maybeSingle();
+    if (coach) {
+      STATE.user = user;
+      STATE.role = 'coach';
+      STATE.profile = coach;
+      return;
+    }
+
+    throw new Error('Akun ini belum terdaftar di sistem. Hubungi admin.');
   },
 
   async logout() {
