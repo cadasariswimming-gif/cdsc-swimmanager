@@ -43,8 +43,64 @@ input[type="checkbox"], input[type="radio"] {
 
 .cards.cards-dash .card strong { font-size: 20px; }
 
+/* Filter bar & tabel */
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+  align-items: flex-end;
+}
+.filter-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 120px;
+  flex: 1 1 140px;
+}
+.filter-item label {
+  font-size: 11px;
+  color: var(--muted, #667);
+  font-weight: 600;
+}
+.filter-item input, .filter-item select {
+  width: 100%;
+  font-size: 13px;
+}
+.filter-item .check-row { margin: 0; padding: 6px 0; }
+
+.table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.actions { flex-wrap: wrap; gap: 6px; }
+
+.summary-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #eef7fb;
+  border: 1px solid #d5e8f2;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 @media (max-width: 640px) {
   .bar-label { width: 80px; font-size: 12px; }
   .toolbar { flex-wrap: wrap; gap: 6px; }
   .toolbar select, .toolbar input { max-width: 100%; }
+  .filter-item { flex: 1 1 100%; min-width: 0; }
+  .content { padding: 12px; }
+  .page-head h1 { font-size: 20px; }
+  .table-wrap table { font-size: 12px; }
+  .table-wrap th, .table-wrap td { padding: 6px 8px; }
+  .cards { grid-template-columns: 1fr 1fr; }
+  .btn { font-size: 13px; padding: 8px 10px; }
+  .auth-card { max-width: 100% !important; margin: 12px; }
 }
