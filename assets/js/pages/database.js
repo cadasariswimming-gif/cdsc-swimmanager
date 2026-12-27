@@ -11,27 +11,32 @@ window.PAGES.database = () => {
     <div class="actions no-print" id="dbActions"></div>`, 'page-head');
 
   const tabs = el('div', `
-    <div style="display:flex;gap:6px;margin-bottom:14px" class="no-print">
+    <div style="display:flex;gap:6px;margin-bottom:10px" class="no-print">
       <button class="btn secondary small" id="tabAtlet">👥 Atlet</button>
       <button class="btn secondary small" id="tabPelatih">🎯 Pelatih</button>
     </div>`);
 
+  const filterBar = el('div', '', 'filter-bar no-print');
   const box = el('div', `<div class="empty">Memuat data...</div>`, 'box');
 
   let activeTab = 'atlet';
   let athletes = [];
   let coaches = [];
-  let search = '';
+  let filter = { q: '', status: '', program: '', level: '', ku: '', gender: '', sort: 'name' };
 
   const renderActions = () => {
     const act = head.querySelector('#dbActions');
     act.replaceChildren();
+    if (isField) {
+      act.append(
+        btn('+ Tambah ' + (activeTab === 'atlet' ? 'Atlet' : 'Pelatih'), () => {
+          if (activeTab === 'atlet') openAthleteForm();
+          else openCoachForm();
+        }, 'primary'),
+        btn('📥 Import Excel', () => importExcel(), 'secondary')
+      );
+    }
     act.append(
-      btn('+ Tambah ' + (activeTab === 'atlet' ? 'Atlet' : 'Pelatih'), () => {
-        if (activeTab === 'atlet') openAthleteForm();
-        else openCoachForm();
-      }, 'primary'),
-      btn('📥 Import Excel', () => importExcel(), 'secondary'),
       btn('📤 Export Excel', () => exportExcel(), 'secondary'),
       btn('🖨️ Print', () => window.print(), 'secondary')
     );
@@ -227,9 +232,41 @@ window.PAGES.database = () => {
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`, '_blank');
   };
 
+  const getFilteredAthletes = () => {
+    const q = filter.q.trim().toLowerCase();
+    let list = athletes.filter(a => {
+      if (q && ![a.id, a.name, a.ku, a.class_name, a.program, a.parent_phone].join(' ').toLowerCase().includes(q)) return false;
+      if (filter.status && a.status !== filter.status) return false;
+      if (filter.program && a.program !== filter.program) return false;
+      if (filter.level && a.level !== filter.level) return false;
+      if (filter.ku && (a.ku || '') !== filter.ku) return false;
+      if (filter.gender && a.gender !== filter.gender) return false;
+      return true;
+    });
+    if (filter.sort === 'name_desc') list.sort((a, b) => (b.name || '').localeCompare(a.name || ''));
+    else if (filter.sort === 'id') list.sort((a, b) => (a.id || '').localeCompare(b.id || ''));
+    else if (filter.sort === 'recent') list.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+    else list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    return list;
+  };
+
+  const getFilteredCoaches = () => {
+    const q = filter.q.trim().toLowerCase();
+    let list = coaches.filter(c => {
+      if (q && ![c.id, c.name, c.qualification, c.routine_class].join(' ').toLowerCase().includes(q)) return false;
+      if (filter.status && c.status !== filter.status) return false;
+      return true;
+    });
+    if (filter.sort === 'name_desc') list.sort((a, b) => (b.name || '').localeCompare(a.name || ''));
+    else if (filter.sort === 'id') list.sort((a, b) => (a.id || '').localeCompare(b.id || ''));
+    else list.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    return list;
+  };
+
   const exportExcel = () => {
     if (activeTab === 'atlet') {
-      const rows = athletes.map(a => ({
+      const list = getFilteredAthletes();
+      const rows = list.map(a => ({
         ID: a.id, Nama: a.name, JK: a.gender, KU: a.ku,
         'Tanggal Lahir': a.birth_date, Program: a.program,
         Level: a.level, Kelas: a.class_name, Status: a.status,
@@ -241,7 +278,8 @@ window.PAGES.database = () => {
       XLSX.utils.book_append_sheet(wb, ws, 'Atlet');
       XLSX.writeFile(wb, 'Data_Atlet_CDSC.xlsx');
     } else {
-      const rows = coaches.map(c => ({
+      const list = getFilteredCoaches();
+      const rows = list.map(c => ({
         ID: c.id, Nama: c.name, HP: c.phone || '',
         Kualifikasi: c.qualification || '', Spesialisasi: c.specialization || '',
         'Kelas Rutin': c.routine_class || '', 'Tarif/Sesi': c.session_rate,
@@ -306,9 +344,8 @@ window.PAGES.database = () => {
   };
 
   const drawTable = () => {
-    const q = search.toLowerCase();
     if (activeTab === 'atlet') {
-      const list = athletes.filter(a => !q || [a.id, a.name, a.ku, a.class_name, a.program, a.parent_phone].join(' ').toLowerCase().includes(q));
+      const list = getFilteredAthletes();
       box.innerHTML = `<div class="table-wrap"><table>
         <thead><tr>
           <th>ID</th><th>Nama</th><th>JK</th><th>KU</th><th>Kelas / Level</th><th>Program</th><th>Status</th><th>Kontak Ortu</th><th class="no-print">Aksi</th>
@@ -324,25 +361,27 @@ window.PAGES.database = () => {
             <td>${badge(a.status, a.status === 'Aktif' ? 'green' : a.status === 'Cuti' ? 'amber' : 'red')}</td>
             <td>${esc(a.parent_phone || '-')}</td>
             <td class="no-print" data-id="${a.id}"></td>
-          </tr>`).join('') : '<tr><td colspan="9"><div class="empty">Belum ada atlet.</div></td></tr>'}
+          </tr>`).join('') : '<tr><td colspan="9"><div class="empty">Belum ada atlet sesuai filter.</div></td></tr>'}
         </tbody></table></div>`;
       list.forEach(a => {
         const td = box.querySelector(`td[data-id="${a.id}"]`);
         if (!td) return;
         const wrap = document.createElement('div');
         wrap.style.display = 'flex'; wrap.style.gap = '4px'; wrap.style.flexWrap = 'wrap';
-        wrap.append(
-          btn('Edit', () => openAthleteForm(a), 'secondary', true),
-          btn('WA', () => sendWa(a), 'secondary', true),
-          a.auth_user_id
-            ? btn('Reset Pass', () => resetAthletePassword(a), 'secondary', true)
-            : btn('Buat Akun', () => createAthleteAccount(a), 'secondary', true)
-        );
+        if (isField) wrap.append(btn('Edit', () => openAthleteForm(a), 'secondary', true));
+        wrap.append(btn('WA', () => sendWa(a), 'secondary', true));
+        if (isField) {
+          wrap.append(
+            a.auth_user_id
+              ? btn('Reset Pass', () => resetAthletePassword(a), 'secondary', true)
+              : btn('Buat Akun', () => createAthleteAccount(a), 'secondary', true)
+          );
+        }
         if (isSuper) wrap.append(btn('Hapus', () => deleteAthlete(a), 'danger', true));
         td.append(wrap);
       });
     } else {
-      const list = coaches.filter(c => !q || [c.id, c.name, c.qualification, c.routine_class].join(' ').toLowerCase().includes(q));
+      const list = getFilteredCoaches();
       box.innerHTML = `<div class="table-wrap"><table>
         <thead><tr>
           <th>ID</th><th>Nama</th><th>Kualifikasi</th><th>Kelas Rutin</th><th>Tarif / Sesi</th><th>Status</th><th class="no-print">Aksi</th>
@@ -356,14 +395,14 @@ window.PAGES.database = () => {
             <td>Rp${Number(c.session_rate || 0).toLocaleString('id-ID')}</td>
             <td>${badge(c.status, c.status === 'Aktif' ? 'green' : 'red')}</td>
             <td class="no-print" data-id="${c.id}"></td>
-          </tr>`).join('') : '<tr><td colspan="7"><div class="empty">Belum ada pelatih.</div></td></tr>'}
+          </tr>`).join('') : '<tr><td colspan="7"><div class="empty">Belum ada pelatih sesuai filter.</div></td></tr>'}
         </tbody></table></div>`;
       list.forEach(c => {
         const td = box.querySelector(`td[data-id="${c.id}"]`);
         if (!td) return;
         const wrap = document.createElement('div');
-        wrap.style.display = 'flex'; wrap.style.gap = '4px';
-        wrap.append(btn('Edit', () => openCoachForm(c), 'secondary', true));
+        wrap.style.display = 'flex'; wrap.style.gap = '4px'; wrap.style.flexWrap = 'wrap';
+        if (isField) wrap.append(btn('Edit', () => openCoachForm(c), 'secondary', true));
         if (isSuper) wrap.append(btn('Hapus', async () => {
           if (!await confirmDialog(`Hapus pelatih ${c.name}?`)) return;
           const { error } = await sb.from('coaches').delete().eq('id', c.id);
@@ -376,6 +415,73 @@ window.PAGES.database = () => {
     }
   };
 
+  const renderFilterBar = () => {
+    if (activeTab === 'atlet') {
+      const kuList = [...new Set(athletes.map(a => a.ku).filter(Boolean))].sort();
+      filterBar.innerHTML = `
+        <div class="filter-item"><label>Cari</label><input id="dbQ" value="${esc(filter.q)}" placeholder="Nama / ID / ortu..."></div>
+        <div class="filter-item"><label>Status</label><select id="dbStatus">
+          <option value="">Semua</option>
+          ${['Aktif','Cuti','Menunggu aktivasi','Arsip'].map(s=>`<option value="${s}" ${filter.status===s?'selected':''}>${s}</option>`).join('')}
+        </select></div>
+        <div class="filter-item"><label>Program</label><select id="dbProgram">
+          <option value="">Semua</option>
+          ${['Reguler','Prestasi','Semi privat','Privat'].map(s=>`<option value="${s}" ${filter.program===s?'selected':''}>${s}</option>`).join('')}
+        </select></div>
+        <div class="filter-item"><label>Level</label><select id="dbLevel">
+          <option value="">Semua</option>
+          ${Object.keys(levelClassMap).map(k=>`<option value="${k}" ${filter.level===k?'selected':''}>${k} · ${levelClassMap[k]}</option>`).join('')}
+        </select></div>
+        <div class="filter-item"><label>KU</label><select id="dbKu">
+          <option value="">Semua</option>
+          ${kuList.map(k=>`<option value="${esc(k)}" ${filter.ku===k?'selected':''}>${esc(k)}</option>`).join('')}
+        </select></div>
+        <div class="filter-item"><label>JK</label><select id="dbGender">
+          <option value="">Semua</option>
+          <option value="L" ${filter.gender==='L'?'selected':''}>Laki-laki</option>
+          <option value="P" ${filter.gender==='P'?'selected':''}>Perempuan</option>
+        </select></div>
+        <div class="filter-item"><label>Urutkan</label><select id="dbSort">
+          <option value="name" ${filter.sort==='name'?'selected':''}>Nama A-Z</option>
+          <option value="name_desc" ${filter.sort==='name_desc'?'selected':''}>Nama Z-A</option>
+          <option value="id" ${filter.sort==='id'?'selected':''}>ID</option>
+          <option value="recent" ${filter.sort==='recent'?'selected':''}>Terbaru</option>
+        </select></div>
+        <div class="filter-item"><label>&nbsp;</label><button class="btn secondary small" id="dbReset">Reset</button></div>`;
+    } else {
+      filterBar.innerHTML = `
+        <div class="filter-item"><label>Cari</label><input id="dbQ" value="${esc(filter.q)}" placeholder="Nama / ID pelatih..."></div>
+        <div class="filter-item"><label>Status</label><select id="dbStatus">
+          <option value="">Semua</option>
+          <option value="Aktif" ${filter.status==='Aktif'?'selected':''}>Aktif</option>
+          <option value="Off" ${filter.status==='Off'?'selected':''}>Off</option>
+        </select></div>
+        <div class="filter-item"><label>Urutkan</label><select id="dbSort">
+          <option value="name" ${filter.sort==='name'?'selected':''}>Nama A-Z</option>
+          <option value="name_desc" ${filter.sort==='name_desc'?'selected':''}>Nama Z-A</option>
+          <option value="id" ${filter.sort==='id'?'selected':''}>ID</option>
+        </select></div>
+        <div class="filter-item"><label>&nbsp;</label><button class="btn secondary small" id="dbReset">Reset</button></div>`;
+    }
+    const q = filterBar.querySelector('#dbQ');
+    if (q) q.oninput = () => { filter.q = q.value; drawTable(); };
+    const set = (id, key) => {
+      const elx = filterBar.querySelector(id);
+      if (elx) elx.onchange = () => { filter[key] = elx.value; drawTable(); };
+    };
+    set('#dbStatus', 'status');
+    set('#dbProgram', 'program');
+    set('#dbLevel', 'level');
+    set('#dbKu', 'ku');
+    set('#dbGender', 'gender');
+    set('#dbSort', 'sort');
+    const reset = filterBar.querySelector('#dbReset');
+    if (reset) reset.onclick = () => {
+      filter = { q: '', status: '', program: '', level: '', ku: '', gender: '', sort: 'name' };
+      renderFilterBar(); drawTable();
+    };
+  };
+
   const loadData = async () => {
     const [aRes, cRes] = await Promise.all([
       sb.from('athletes').select('*').order('created_at', { ascending: false }),
@@ -385,32 +491,29 @@ window.PAGES.database = () => {
     if (cRes.error) return box.innerHTML = `<div class="empty">Gagal memuat pelatih: ${esc(cRes.error.message)}</div>`;
     athletes = aRes.data || [];
     coaches = cRes.data || [];
+    renderActions();
+    renderFilterBar();
     drawTable();
   };
 
   tabs.querySelector('#tabAtlet').onclick = () => {
-    activeTab = 'atlet'; search = ''; renderActions(); loadData();
+    activeTab = 'atlet';
+    filter = { q: '', status: '', program: '', level: '', ku: '', gender: '', sort: 'name' };
     tabs.querySelector('#tabAtlet').className = 'btn small';
     tabs.querySelector('#tabPelatih').className = 'btn secondary small';
+    renderActions(); renderFilterBar(); drawTable();
   };
   tabs.querySelector('#tabPelatih').onclick = () => {
-    activeTab = 'pelatih'; search = ''; renderActions(); loadData();
+    activeTab = 'pelatih';
+    filter = { q: '', status: '', program: '', level: '', ku: '', gender: '', sort: 'name' };
     tabs.querySelector('#tabPelatih').className = 'btn small';
     tabs.querySelector('#tabAtlet').className = 'btn secondary small';
+    renderActions(); renderFilterBar(); drawTable();
   };
 
-  const searchWrap = el('div', '', 'toolbar');
-  searchWrap.style.marginBottom = '10px';
-  const searchInput = el('input');
-  searchInput.type = 'search';
-  searchInput.placeholder = 'Cari nama / ID / KU...';
-  searchInput.style.maxWidth = '320px';
-  searchInput.oninput = () => { search = searchInput.value; drawTable(); };
-  searchWrap.append(searchInput);
-
-  tabs.prepend(searchWrap);
   renderActions();
+  renderFilterBar();
   loadData();
 
-  return [head, tabs, box];
+  return [head, tabs, filterBar, box];
 };
