@@ -82,7 +82,9 @@ window.PAGES.settings = () => {
         };
         const { error } = await sb.from('settings').update(payload).eq('id', 1);
         if (error) throw new Error(error.message);
-        await loadSettings(); await loadKuGroups(); render();
+        await loadSettings();
+        await loadKuGroups();
+        render();
         toast('Profil klub disimpan');
       }, 'primary'));
       box.append(act);
@@ -90,7 +92,7 @@ window.PAGES.settings = () => {
       const logoFileEl = box.querySelector('#s_logo_file');
       if (logoFileEl) {
         logoFileEl.onchange = () => {
-          const f = logoFileEl.files?.[0];
+          const f = logoFileEl.files && logoFileEl.files[0];
           if (!f) return;
           const r = new FileReader();
           r.onload = () => {
@@ -98,10 +100,17 @@ window.PAGES.settings = () => {
             img.onload = () => {
               const c = document.createElement('canvas');
               const max = 200;
-              let w = img.width, h = img.height;
-              if (w > h && w > max) { h = h * max / w; w = max; }
-              else if (h > max) { w = w * max / h; h = max; }
-              c.width = w; c.height = h;
+              let w = img.width;
+              let h = img.height;
+              if (w > h && w > max) {
+                h = h * max / w;
+                w = max;
+              } else if (h > max) {
+                w = w * max / h;
+                h = max;
+              }
+              c.width = w;
+              c.height = h;
               c.getContext('2d').drawImage(img, 0, 0, w, h);
               $('s_logo').value = c.toDataURL('image/png');
               toast('Logo siap. Klik Simpan Profil.');
@@ -142,7 +151,8 @@ window.PAGES.settings = () => {
         };
         const { error } = await sb.from('settings').update(payload).eq('id', 1);
         if (error) throw new Error(error.message);
-        await loadSettings(); toast('Pengaturan pendaftaran disimpan');
+        await loadSettings();
+        toast('Pengaturan pendaftaran disimpan');
       }, 'primary'));
     }
     box.append(el('p', 'Pilihan paket di form pendaftaran diambil dari Tarif & Paket yang aktif. Tagihan pendaftaran dan tagihan paket dibuat terpisah saat pendaftar disetujui.', 'subtext'));
@@ -174,15 +184,20 @@ window.PAGES.settings = () => {
           values: { ...g, max_age: g.max_age ?? '', active: String(g.active) },
           onSubmit: async v => {
             const { error: e2 } = await sb.from('ku_groups').update({
-              name: v.name.trim(), min_age: Number(v.min_age),
+              name: v.name.trim(),
+              min_age: Number(v.min_age),
               max_age: v.max_age === '' ? null : Number(v.max_age),
-              sort_order: Number(v.sort_order), active: v.active === 'true'
+              sort_order: Number(v.sort_order),
+              active: v.active === 'true'
             }).eq('id', g.id);
             if (e2) throw new Error(e2.message);
-            await loadKuGroups(); renderKu(); toast('KU diperbarui');
+            await loadKuGroups();
+            renderKu();
+            toast('KU diperbarui');
           }
         }), 'secondary', true));
       });
+
       box.append(btn('+ Tambah KU', () => openFormModal({
         title: 'Tambah KU',
         fields: [
@@ -193,12 +208,16 @@ window.PAGES.settings = () => {
         ],
         onSubmit: async v => {
           const { error: e2 } = await sb.from('ku_groups').insert({
-            name: v.name.trim(), min_age: Number(v.min_age),
+            name: v.name.trim(),
+            min_age: Number(v.min_age),
             max_age: v.max_age === '' ? null : Number(v.max_age),
-            sort_order: Number(v.sort_order), active: true
+            sort_order: Number(v.sort_order),
+            active: true
           });
           if (e2) throw new Error(e2.message);
-          await loadKuGroups(); renderKu(); toast('KU ditambahkan');
+          await loadKuGroups();
+          renderKu();
+          toast('KU ditambahkan');
         }
       }), 'primary', true));
     }
@@ -218,6 +237,7 @@ window.PAGES.settings = () => {
         <td>${badge(t.active ? 'Aktif' : 'Nonaktif', t.active ? 'green' : 'red')}</td>
         <td class="no-print" data-id="${t.code}"></td>
       </tr>`).join('') || '<tr><td colspan="9"><div class="empty">Belum ada tarif.</div></td></tr>'}</tbody></table></div>`;
+
     if (isSuper || STATE.role === 'finance') {
       (data || []).forEach(t => {
         const td = box.querySelector(`td[data-id="${t.code}"]`);
@@ -236,17 +256,22 @@ window.PAGES.settings = () => {
           values: { ...t, extra: t.extra ?? '', active: String(t.active) },
           onSubmit: async v => {
             const { error: e2 } = await sb.from('tariffs').update({
-              name: v.name.trim(), program: v.program,
-              price: Number(v.price), sessions: Number(v.sessions),
+              name: v.name.trim(),
+              program: v.program,
+              price: Number(v.price),
+              sessions: Number(v.sessions),
               extra: v.extra === '' ? null : Number(v.extra),
               deposit: Number(v.deposit),
               active: v.active === 'true'
             }).eq('code', t.code);
             if (e2) throw new Error(e2.message);
-            await loadTariffs(); renderTariffs(); toast('Tarif diperbarui');
+            await loadTariffs();
+            renderTariffs();
+            toast('Tarif diperbarui');
           }
         }), 'secondary', true));
       });
+
       box.append(btn('+ Tambah Tarif', () => openFormModal({
         title: 'Tambah Tarif',
         fields: [
@@ -260,13 +285,19 @@ window.PAGES.settings = () => {
         ],
         onSubmit: async v => {
           const { error: e2 } = await sb.from('tariffs').insert({
-            code: v.code.trim().toUpperCase(), name: v.name.trim(), program: v.program,
-            price: Number(v.price), sessions: Number(v.sessions),
+            code: v.code.trim().toUpperCase(),
+            name: v.name.trim(),
+            program: v.program,
+            price: Number(v.price),
+            sessions: Number(v.sessions),
             extra: v.extra === '' ? null : Number(v.extra),
-            deposit: Number(v.deposit), active: true
+            deposit: Number(v.deposit),
+            active: true
           });
           if (e2) throw new Error(e2.message);
-          await loadTariffs(); renderTariffs(); toast('Tarif ditambahkan');
+          await loadTariffs();
+          renderTariffs();
+          toast('Tarif ditambahkan');
         }
       }), 'primary', true));
     }
@@ -290,10 +321,11 @@ window.PAGES.settings = () => {
     if (isSuper) {
       box.append(btn('Simpan Template WA', async () => {
         const payload = {};
-        keys.forEach(([k]) => payload[k] = $('wa_' + k).value);
+        keys.forEach(([k]) => { payload[k] = $('wa_' + k).value; });
         const { error } = await sb.from('settings').update({ wa_templates: payload }).eq('id', 1);
         if (error) throw new Error(error.message);
-        await loadSettings(); toast('Template WA disimpan');
+        await loadSettings();
+        toast('Template WA disimpan');
       }, 'primary'));
     }
   };
@@ -301,19 +333,26 @@ window.PAGES.settings = () => {
   const renderHonor = async () => {
     const { data: payees } = await sb.from('honor_payees').select('*').order('created_at');
     const { data: coaches } = await sb.from('coaches').select('*').order('name');
+
     box.innerHTML = `<p class="subtext">Honor pelatih diambil dari tarif per sesi atau daftar payee manajemen/bonus.</p>
       <div class="table-wrap"><table><thead><tr>
         <th>Nama</th><th>Jenis</th><th>Jabatan / Pelatih</th><th>Tipe</th><th>Tarif</th><th>Status</th><th class="no-print">Aksi</th>
       </tr></thead><tbody>
-        ${(payees || []).map(p => `<tr>
-          <td><b>${esc(p.name)}</b></td><td>${esc(p.kind)}</td>
-          <td>${p.position || (p.coach_id ? (coaches?.find(c => c.id === p.coach_id)?.name || p.coach_id) : '-')}</td>
-          <td>${p.pay_type === 'per_sesi' ? 'Per Sesi' : 'Bulanan'}</td>
-          <td>${fmtMoney(p.rate)}</td>
-          <td>${badge(p.status, p.status === 'Aktif' ? 'green' : 'red')}</td>
-          <td class="no-print" data-id="${p.id}"></td>
-        </tr>`).join('') || '<tr><td colspan="7"><div class="empty">Belum ada data honor.</div></td></tr>'}
+        ${(payees || []).map(p => {
+          const coachObj = p.coach_id ? (coaches || []).find(c => c.id === p.coach_id) : null;
+          const posText = p.position || (p.coach_id ? ((coachObj && coachObj.name) || p.coach_id) : '-');
+          return `<tr>
+            <td><b>${esc(p.name)}</b></td>
+            <td>${esc(p.kind)}</td>
+            <td>${esc(posText)}</td>
+            <td>${p.pay_type === 'per_sesi' ? 'Per Sesi' : 'Bulanan'}</td>
+            <td>${fmtMoney(p.rate)}</td>
+            <td>${badge(p.status, p.status === 'Aktif' ? 'green' : 'red')}</td>
+            <td class="no-print" data-id="${p.id}"></td>
+          </tr>`;
+        }).join('') || '<tr><td colspan="7"><div class="empty">Belum ada data honor.</div></td></tr>'}
       </tbody></table></div>`;
+
     if (isSuper || STATE.role === 'finance') {
       (payees || []).forEach(p => {
         const td = box.querySelector(`td[data-id="${p.id}"]`);
@@ -332,15 +371,21 @@ window.PAGES.settings = () => {
           values: p,
           onSubmit: async v => {
             const { error } = await sb.from('honor_payees').update({
-              name: v.name.trim(), kind: v.kind, coach_id: v.coach_id || null,
-              position: v.position || null, pay_type: v.pay_type,
-              rate: Number(v.rate), status: v.status
+              name: v.name.trim(),
+              kind: v.kind,
+              coach_id: v.coach_id || null,
+              position: v.position || null,
+              pay_type: v.pay_type,
+              rate: Number(v.rate),
+              status: v.status
             }).eq('id', p.id);
             if (error) throw new Error(error.message);
-            renderHonor(); toast('Payee diperbarui');
+            renderHonor();
+            toast('Payee diperbarui');
           }
         }), 'secondary', true));
       });
+
       box.append(btn('+ Tambah Payee', () => openFormModal({
         title: 'Tambah Payee Honor',
         fields: [
@@ -354,12 +399,17 @@ window.PAGES.settings = () => {
         ],
         onSubmit: async v => {
           const { error } = await sb.from('honor_payees').insert({
-            name: v.name.trim(), kind: v.kind, coach_id: v.coach_id || null,
-            position: v.position || null, pay_type: v.pay_type,
-            rate: Number(v.rate), status: v.status
+            name: v.name.trim(),
+            kind: v.kind,
+            coach_id: v.coach_id || null,
+            position: v.position || null,
+            pay_type: v.pay_type,
+            rate: Number(v.rate),
+            status: v.status
           });
           if (error) throw new Error(error.message);
-          renderHonor(); toast('Payee ditambahkan');
+          renderHonor();
+          toast('Payee ditambahkan');
         }
       }), 'primary', true));
     }
@@ -368,27 +418,52 @@ window.PAGES.settings = () => {
   const renderPermissions = async () => {
     await loadPermissions();
     const roles = ['field', 'finance', 'coach', 'athlete'];
-    const roleLabels = { field: 'Admin Lapangan', finance: 'Admin Keuangan', coach: 'Pelatih', athlete: 'Atlet' };
-    const menus = NAV_MENU;
+    const roleLabels = {
+      field: 'Admin Lapangan',
+      finance: 'Admin Keuangan',
+      coach: 'Pelatih',
+      athlete: 'Atlet'
+    };
+    const menus = (typeof NAV_MENU !== 'undefined' && Array.isArray(NAV_MENU)) ? NAV_MENU : [];
     const perm = STATE.permissions || {};
+
     box.innerHTML = `
-      <p class="subtext">Centang menu yang boleh diakses tiap role. Super Admin selalu memiliki akses penuh. Hak akses ini mengatur menu yang tampil di sidebar; pembatasan data tetap mengikuti aturan database.</p>
+      <p class="subtext">Centang menu yang boleh diakses tiap role. Super Admin selalu memiliki akses penuh.</p>
       <div class="perm-grid">
-        <table class="perm-table"><thead><tr>
-          <th>Role</th>${menus.map(m => `<th>${esc(m.label)}</th>`).join('')}
-        </tr></thead><tbody>
-          <tr><td>Super Admin</td>${menus.map(() => `<td>✅</td>`).join('')}</tr>
-          ${roles.map(r => `<tr>
-            <td>${roleLabels[r]}</td>
-            ${menus.map(m => `<td><input type="checkbox" data-role="${r}" data-menu="${m.key}" ${((perm[r] || []).includes(m.key)) ? 'checked' : ''}></td>`).join('')}
-          </tr>`).join('')}
-        </tbody></table>
+        <table class="perm-table">
+          <thead>
+            <tr>
+              <th>Role</th>
+              ${menus.map(m => `<th>${esc(m.label)}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Super Admin</td>
+              ${menus.map(() => '<td>✅</td>').join('')}
+            </tr>
+            ${roles.map(r => `
+              <tr>
+                <td>${roleLabels[r]}</td>
+                ${menus.map(m => {
+                  const checked = (perm[r] || []).includes(m.key) ? 'checked' : '';
+                  return `<td><input type="checkbox" data-role="${r}" data-menu="${m.key}" ${checked}></td>`;
+                }).join('')}
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
       </div>`;
+
     if (isSuper) {
       box.append(btn('Simpan Hak Akses', async () => {
         for (const r of roles) {
-          const checked = [...box.querySelectorAll(`input[data-role="${r}"]:checked`)].map(i => i.dataset.menu);
-          const { error } = await sb.from('role_permissions').upsert({ role: r, menus: checked, updated_at: new Date().toISOString() }, { onConflict: 'role' });
+          const checkedEls = Array.from(box.querySelectorAll(`input[data-role="${r}"]:checked`));
+          const checked = checkedEls.map(i => i.dataset.menu);
+          const { error } = await sb.from('role_permissions').upsert(
+            { role: r, menus: checked, updated_at: new Date().toISOString() },
+            { onConflict: 'role' }
+          );
           if (error) throw new Error(error.message);
         }
         await loadPermissions();
@@ -422,23 +497,35 @@ window.PAGES.settings = () => {
       if (tariff) {
         const period = ymNow();
         const grace = Number(STATE.settings?.carry_over_deadline_day || 15);
-        const [y, m] = period.split('-').map(Number);
+        const parts = period.split('-');
+        const y = Number(parts[0]);
+        const m = Number(parts[1]);
         const nextM = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
         const validUntil = `${nextM}-${String(grace).padStart(2, '0')}`;
 
         const { data: pkg, error: ePkg } = await sb.from('packages').insert({
-          athlete_id: a.id, code: tariff.code, period, status: 'Aktif',
-          used: 0, carry_in: 0,
-          snapshot_sessions: tariff.sessions, snapshot_name: tariff.name,
-          snapshot_price: tariff.price, snapshot_extra: tariff.extra,
-          snapshot_deposit: tariff.deposit, valid_until: validUntil,
+          athlete_id: a.id,
+          code: tariff.code,
+          period: period,
+          status: 'Aktif',
+          used: 0,
+          carry_in: 0,
+          snapshot_sessions: tariff.sessions,
+          snapshot_name: tariff.name,
+          snapshot_price: tariff.price,
+          snapshot_extra: tariff.extra,
+          snapshot_deposit: tariff.deposit,
+          valid_until: validUntil,
           activated_at: todayStr()
         }).select().maybeSingle();
         if (ePkg) throw new Error(ePkg.message);
 
         const { data: inv, error: eInv } = await sb.from('invoices').insert({
-          athlete_id: a.id, type: 'Paket latihan', amount: tariff.price,
-          date: todayStr(), package_id: pkg.id
+          athlete_id: a.id,
+          type: 'Paket latihan',
+          amount: tariff.price,
+          date: todayStr(),
+          package_id: pkg.id
         }).select().maybeSingle();
         if (eInv) throw new Error(eInv.message);
 
@@ -448,7 +535,10 @@ window.PAGES.settings = () => {
       const fee = Number(STATE.settings?.registration_fee || 0);
       if (fee > 0) {
         await sb.from('invoices').insert({
-          athlete_id: a.id, type: 'Pendaftaran', amount: fee, date: todayStr()
+          athlete_id: a.id,
+          type: 'Pendaftaran',
+          amount: fee,
+          date: todayStr()
         });
       }
 
@@ -459,38 +549,49 @@ window.PAGES.settings = () => {
     }
   };
 
-  const syncStaffRole = async (email, name, role, coachId = null) => {
+  const syncStaffRole = async (email, name, role, coachId) => {
     const { data, error } = await sb.rpc('admin_sync_staff_role', {
-      p_email: email, p_name: name, p_role: role, p_coach_id: coachId
+      p_email: email,
+      p_name: name,
+      p_role: role,
+      p_coach_id: coachId || null
     });
     if (error) throw new Error(error.message);
     return data;
   };
 
-  const createOrSyncStaff = async ({ name, email, password, role, coach_id }) => {
+  const createOrSyncStaff = async (opts) => {
     const def = STATE.settings?.default_password || '123456';
-    const pass = password || def;
+    const pass = opts.password || def;
+    const email = opts.email.trim().toLowerCase();
+    const name = opts.name.trim();
+    const role = opts.role;
+    const coachId = opts.coach_id || null;
+
     let syncOk = false;
     try {
-      await syncStaffRole(email, name, role, coach_id || null);
+      await syncStaffRole(email, name, role, coachId);
       syncOk = true;
-    } catch (_) {}
+    } catch (_) {
+      syncOk = false;
+    }
 
     if (!syncOk) {
       try {
         await callAdminUsers({
           action: 'create_user',
-          email: email.trim(),
+          email: email,
           password: pass,
-          role,
-          name: name.trim(),
-          coach_id: coach_id || undefined
+          role: role,
+          name: name,
+          coach_id: coachId || undefined
         });
       } catch (e) {
         if (!/already|exists|registered/i.test(e.message)) throw e;
       }
-      await syncStaffRole(email, name, role, coach_id || null);
+      await syncStaffRole(email, name, role, coachId);
     }
+
     toast(`Akun ${name} (${role}) siap. Password: ${pass}`);
   };
 
@@ -500,6 +601,7 @@ window.PAGES.settings = () => {
       sb.from('athletes').select('id,name,status,auth_user_id,parent_name,parent_phone,approved,requested_tariff,created_at').order('created_at', { ascending: false }),
       sb.from('coaches').select('id,name,phone,status,auth_user_id').order('name')
     ]);
+
     const allAth = aRes.data || [];
     const allCoaches = cRes.data || [];
     const pending = allAth.filter(a => !a.approved || a.status === 'Menunggu aktivasi');
@@ -520,7 +622,7 @@ window.PAGES.settings = () => {
       <div class="table-wrap"><table><thead><tr><th>Nama</th><th>Email</th><th>Role</th><th class="no-print">Aksi</th></tr></thead><tbody>
         ${(rRes.data || []).map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.email || '-')}</td><td>${badge(u.role, 'blue')}</td><td class="no-print" data-uid="${u.user_id}"></td></tr>`).join('') || '<tr><td colspan="4"><div class="empty">Belum ada staf/pelatih.</div></td></tr>'}
       </tbody></table></div>
-      ${isSuper ? `<div style="margin-top:10px" class="no-print" id="staffAddWrap"></div>` : ''}
+      ${isSuper ? '<div style="margin-top:10px" class="no-print" id="staffAddWrap"></div>' : ''}
 
       <h3 style="margin-top:20px">Pelatih Belum Terhubung Akun (${unlinkedCoaches.length})</h3>
       <div class="table-wrap"><table><thead><tr><th>ID</th><th>Nama Pelatih</th><th>No. HP</th><th class="no-print">Aksi</th></tr></thead><tbody>
@@ -537,7 +639,7 @@ window.PAGES.settings = () => {
           <td class="no-print" data-aid="${a.id}"></td>
         </tr>`).join('') || '<tr><td colspan="5"><div class="empty">Semua atlet aktif sudah punya akun login.</div></td></tr>'}
       </tbody></table></div>
-      ${(isSuper || STATE.role === 'field') && noAcc.length ? `<div style="margin-top:10px" class="no-print" id="bulkAccWrap"></div>` : ''}`;
+      ${(isSuper || STATE.role === 'field') && noAcc.length ? '<div style="margin-top:10px" class="no-print" id="bulkAccWrap"></div>' : ''}`;
 
     pending.forEach(a => {
       const td = box.querySelector(`td[data-pend="${a.id}"]`);
@@ -547,7 +649,8 @@ window.PAGES.settings = () => {
         td.append(btn('Tolak', async () => {
           if (!await confirmDialog(`Tolak dan hapus pendaftaran ${a.name}?`)) return;
           await sb.from('athletes').delete().eq('id', a.id);
-          renderAccounts(); toast('Pendaftaran ditolak');
+          renderAccounts();
+          toast('Pendaftaran ditolak');
         }, 'danger', true));
       }
     });
@@ -628,9 +731,13 @@ window.PAGES.settings = () => {
         await callAdminUsers({
           action: 'create_user',
           email: a.id.toLowerCase() + CDSC.EMAIL_DOMAIN,
-          password: def, role: 'athlete', name: a.name, athlete_id: a.id
+          password: def,
+          role: 'athlete',
+          name: a.name,
+          athlete_id: a.id
         });
-        toast('Akun atlet dibuat'); renderAccounts();
+        toast('Akun atlet dibuat');
+        renderAccounts();
       }, 'secondary', true));
     });
 
@@ -640,7 +747,8 @@ window.PAGES.settings = () => {
         if (!await confirmDialog(`Buat akun login untuk ${noAcc.length} atlet sekaligus?`)) return;
         const def = STATE.settings?.default_password || '123456';
         const items = noAcc.map(a => ({
-          athlete_id: a.id, name: a.name,
+          athlete_id: a.id,
+          name: a.name,
           email: a.id.toLowerCase() + CDSC.EMAIL_DOMAIN,
           password: def
         }));
@@ -658,9 +766,16 @@ window.PAGES.settings = () => {
       <div class="table-wrap"><table><thead><tr><th>Waktu</th><th>Pengguna</th><th>Aksi</th></tr></thead><tbody>
         ${(logs || []).map(l => `<tr><td>${new Date(l.created_at).toLocaleString('id-ID')}</td><td>${esc(l.user_name || l.role || '-')}</td><td>${esc(l.action)}</td></tr>`).join('') || '<tr><td colspan="3"><div class="empty">Belum ada log.</div></td></tr>'}
       </tbody></table></div>`;
+
     if (isSuper) {
       box.append(btn('Unduh Backup Data (JSON)', async () => {
-        const tables = ['settings','ku_groups','athletes','coaches','tariffs','routine_schedules','sessions','packages','invoices','receipts','expenses','cash_entries','honor_payees','honor_payments','attendance','coach_attendance','curriculum_categories','curriculum_items','assessments','promotions'];
+        const tables = [
+          'settings', 'ku_groups', 'athletes', 'coaches', 'tariffs',
+          'routine_schedules', 'sessions', 'packages', 'invoices', 'receipts',
+          'expenses', 'cash_entries', 'honor_payees', 'honor_payments',
+          'attendance', 'coach_attendance', 'curriculum_categories',
+          'curriculum_items', 'assessments', 'promotions'
+        ];
         const out = { app: 'CDSC SwimmingManager', exported_at: new Date().toISOString(), data: {} };
         for (const t of tables) {
           const { data } = await sb.from(t).select('*');
