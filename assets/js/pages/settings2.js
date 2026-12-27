@@ -50,7 +50,7 @@ window.PAGES.settings = () => {
       <div class="field" style="margin-top:12px">
         <label>Logo Klub (URL atau Upload)</label>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <input id="s_logo" value="${esc(s.club_logo || '')}" placeholder="https://... atau upload">
+          <input id="s_logo" value="${esc(s.club_logo || '')}" placeholder="assets/img/logo.png atau upload">
           <input type="file" id="s_logo_file" accept="image/*" style="max-width:220px">
           <div style="width:48px;height:48px;border-radius:10px;background:#eaf5f8;display:grid;place-items:center;overflow:hidden">
             ${s.club_logo ? `<img src="${esc(s.club_logo)}" style="max-width:100%;max-height:100%">` : '≈'}
@@ -86,27 +86,30 @@ window.PAGES.settings = () => {
       }, 'primary'));
       box.append(act);
 
-      $('s_logo_file').onchange = () => {
-        const f = $('s_logo_file').files?.[0];
-        if (!f) return;
-        const r = new FileReader();
-        r.onload = () => {
-          const img = new Image();
-          img.onload = () => {
-            const c = document.createElement('canvas');
-            const max = 200;
-            let w = img.width, h = img.height;
-            if (w > h && w > max) { h = h * max / w; w = max; }
-            else if (h > max) { w = w * max / h; h = max; }
-            c.width = w; c.height = h;
-            c.getContext('2d').drawImage(img, 0, 0, w, h);
-            $('s_logo').value = c.toDataURL('image/png');
-            toast('Logo siap. Klik Simpan Profil.');
+      const logoFileEl = box.querySelector('#s_logo_file');
+      if (logoFileEl) {
+        logoFileEl.onchange = () => {
+          const f = logoFileEl.files?.[0];
+          if (!f) return;
+          const r = new FileReader();
+          r.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              const c = document.createElement('canvas');
+              const max = 200;
+              let w = img.width, h = img.height;
+              if (w > h && w > max) { h = h * max / w; w = max; }
+              else if (h > max) { w = w * max / h; h = max; }
+              c.width = w; c.height = h;
+              c.getContext('2d').drawImage(img, 0, 0, w, h);
+              $('s_logo').value = c.toDataURL('image/png');
+              toast('Logo siap. Klik Simpan Profil.');
+            };
+            img.src = r.result;
           };
-          img.src = r.result;
+          r.readAsDataURL(f);
         };
-        r.readAsDataURL(f);
-      };
+      }
     } else {
       box.append(el('p', 'Hanya Super Admin yang dapat mengubah pengaturan klub.', 'subtext'));
     }
@@ -436,19 +439,22 @@ window.PAGES.settings = () => {
           toast('Password direset');
         }, 'secondary', true));
       });
-      box.querySelector('#staffAddWrap').append(btn('+ Tambah Staf (Email)', () => openFormModal({
-        title: 'Tambah Staf',
-        fields: [
-          { name: 'name', label: 'Nama', required: true },
-          { name: 'email', label: 'Email', type: 'email', required: true },
-          { name: 'password', label: 'Password', required: true, default: '123456' },
-          { name: 'role', label: 'Role', type: 'select', options: [['super', 'Super Admin'], ['field', 'Admin Lapangan'], ['finance', 'Admin Keuangan'], ['coach', 'Pelatih']], required: true }
-        ],
-        onSubmit: async v => {
-          await callAdminUsers({ action: 'create_user', email: v.email.trim(), password: v.password, role: v.role, name: v.name.trim() });
-          toast('Staf dibuat'); renderAccounts();
-        }
-      }), 'primary', true));
+      const staffWrap = box.querySelector('#staffAddWrap');
+      if (staffWrap) {
+        staffWrap.append(btn('+ Tambah Staf (Email)', () => openFormModal({
+          title: 'Tambah Staf',
+          fields: [
+            { name: 'name', label: 'Nama', required: true },
+            { name: 'email', label: 'Email', type: 'email', required: true },
+            { name: 'password', label: 'Password', required: true, default: '123456' },
+            { name: 'role', label: 'Role', type: 'select', options: [['super', 'Super Admin'], ['field', 'Admin Lapangan'], ['finance', 'Admin Keuangan'], ['coach', 'Pelatih']], required: true }
+          ],
+          onSubmit: async v => {
+            await callAdminUsers({ action: 'create_user', email: v.email.trim(), password: v.password, role: v.role, name: v.name.trim() });
+            toast('Staf dibuat'); renderAccounts();
+          }
+        }), 'primary', true));
+      }
     }
 
     noAcc.forEach(a => {
