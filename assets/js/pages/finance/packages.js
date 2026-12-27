@@ -286,7 +286,7 @@ window.FINANCE_TABS.packages = {
             ctx.refresh();
           }
         });
-      }), 'primary'));
+      }, 'primary'));
     }
 
     drawRows();
