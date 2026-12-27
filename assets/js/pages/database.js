@@ -24,6 +24,8 @@ window.PAGES.database = () => {
   let coaches = [];
   let filter = { q: '', status: '', program: '', level: '', ku: '', gender: '', sort: 'name' };
 
+  const levelClassMap = { DSR: 'Dasar', P1: 'Pemula Awal', P2: 'Pemula Berkembang', P3: 'Pemula Berkembang', LJT: 'Lanjutan', PRS: 'Prestasi' };
+
   const renderActions = () => {
     const act = head.querySelector('#dbActions');
     act.replaceChildren();
@@ -65,8 +67,6 @@ window.PAGES.database = () => {
     });
     return 'C' + String(max + 1).padStart(3, '0');
   };
-
-  const levelClassMap = { DSR: 'Dasar', P1: 'Pemula Awal', P2: 'Pemula Berkembang', P3: 'Pemula Berkembang', LJT: 'Lanjutan', PRS: 'Prestasi' };
 
   const openAthleteForm = (ath = null) => {
     const fields = [
@@ -171,6 +171,65 @@ window.PAGES.database = () => {
     });
   };
 
+  const createCoachAccount = async (c) => {
+    const def = STATE.settings?.default_password || '123456';
+    const defaultEmail = c.id.toLowerCase() + CDSC.EMAIL_DOMAIN;
+    openFormModal({
+      title: 'Buat / Sinkronkan Akun Pelatih',
+      fields: [
+        { name: 'email', label: 'Email Login', type: 'email', required: true, full: true },
+        { name: 'password', label: 'Password', required: true, default: def }
+      ],
+      values: { email: defaultEmail, password: def },
+      onSubmit: async v => {
+        const email = v.email.trim().toLowerCase();
+        try {
+          const { data: syncData, error: syncErr } = await sb.rpc('admin_sync_staff_role', {
+            p_email: email, p_name: c.name, p_role: 'coach', p_coach_id: c.id
+          });
+          if (!syncErr && syncData) {
+            toast(`Akun pelatih ${c.name} ditautkan`);
+            await loadData();
+            return;
+          }
+        } catch (_) {}
+
+        try {
+          await callAdminUsers({
+            action: 'create_user',
+            email,
+            password: v.password || def,
+            role: 'coach',
+            name: c.name,
+            coach_id: c.id
+          });
+        } catch (e) {
+          if (!/already|exists|registered/i.test(e.message)) throw e;
+        }
+
+        const { error: syncErr2 } = await sb.rpc('admin_sync_staff_role', {
+          p_email: email, p_name: c.name, p_role: 'coach', p_coach_id: c.id
+        });
+        if (syncErr2) throw new Error(syncErr2.message);
+
+        toast(`Akun pelatih ${c.name} dibuat. Password awal: ${v.password || def}`);
+        await loadData();
+      }
+    });
+  };
+
+  const resetCoachPassword = async (c) => {
+    const def = STATE.settings?.default_password || '123456';
+    if (!c.auth_user_id) return toast('Pelatih belum punya akun login', true);
+    if (!await confirmDialog(`Reset password ${c.name} (${c.id}) ke "${def}"?`)) return;
+    try {
+      await callAdminUsers({ action: 'reset_password', user_id: c.auth_user_id, new_password: def });
+      toast(`Password ${c.id} direset ke ${def}`);
+    } catch (e) {
+      toast(e.message, true);
+    }
+  };
+
   const createAthleteAccount = async (ath) => {
     const defaultPass = STATE.settings?.default_password || '123456';
     const email = ath.id.toLowerCase() + CDSC.EMAIL_DOMAIN;
@@ -273,10 +332,7 @@ window.PAGES.database = () => {
         'Nama Ortu': a.parent_name || '', HP: a.parent_phone || '',
         Sekolah: a.school || '', Alamat: a.address || ''
       }));
-      const ws = XLSX.utils.json_to_sheet(rows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Atlet');
-      XLSX.writeFile(wb, 'Data_Atlet_CDSC.xlsx');
+      exportXlsx('Data_Atlet_CDSC.xlsx', 'Atlet', rows);
     } else {
       const list = getFilteredCoaches();
       const rows = list.map(c => ({
@@ -285,10 +341,7 @@ window.PAGES.database = () => {
         'Kelas Rutin': c.routine_class || '', 'Tarif/Sesi': c.session_rate,
         Status: c.status
       }));
-      const ws = XLSX.utils.json_to_sheet(rows);
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Pelatih');
-      XLSX.writeFile(wb, 'Data_Pelatih_CDSC.xlsx');
+      exportXlsx('Data_Pelatih_CDSC.xlsx', 'Pelatih', rows);
     }
   };
 
@@ -392,7 +445,7 @@ window.PAGES.database = () => {
             <td>${esc(c.name)}</td>
             <td>${esc(c.qualification || '-')}</td>
             <td>${esc(c.routine_class || '-')}</td>
-            <td>Rp${Number(c.session_rate || 0).toLocaleString('id-ID')}</td>
+            <td>${fmtMoney(c.session_rate)}</td>
             <td>${badge(c.status, c.status === 'Aktif' ? 'green' : 'red')}</td>
             <td class="no-print" data-id="${c.id}"></td>
           </tr>`).join('') : '<tr><td colspan="7"><div class="empty">Belum ada pelatih sesuai filter.</div></td></tr>'}
@@ -403,6 +456,13 @@ window.PAGES.database = () => {
         const wrap = document.createElement('div');
         wrap.style.display = 'flex'; wrap.style.gap = '4px'; wrap.style.flexWrap = 'wrap';
         if (isField) wrap.append(btn('Edit', () => openCoachForm(c), 'secondary', true));
+        if (isField) {
+          wrap.append(
+            c.auth_user_id
+              ? btn('Reset Pass', () => resetCoachPassword(c), 'secondary', true)
+              : btn('Buat Akun', () => createCoachAccount(c), 'secondary', true)
+          );
+        }
         if (isSuper) wrap.append(btn('Hapus', async () => {
           if (!await confirmDialog(`Hapus pelatih ${c.name}?`)) return;
           const { error } = await sb.from('coaches').delete().eq('id', c.id);
@@ -465,16 +525,16 @@ window.PAGES.database = () => {
     }
     const q = filterBar.querySelector('#dbQ');
     if (q) q.oninput = () => { filter.q = q.value; drawTable(); };
-    const set = (id, key) => {
-      const elx = filterBar.querySelector(id);
+    const bindSel = (selId, key) => {
+      const elx = filterBar.querySelector(selId);
       if (elx) elx.onchange = () => { filter[key] = elx.value; drawTable(); };
     };
-    set('#dbStatus', 'status');
-    set('#dbProgram', 'program');
-    set('#dbLevel', 'level');
-    set('#dbKu', 'ku');
-    set('#dbGender', 'gender');
-    set('#dbSort', 'sort');
+    bindSel('#dbStatus', 'status');
+    bindSel('#dbProgram', 'program');
+    bindSel('#dbLevel', 'level');
+    bindSel('#dbKu', 'ku');
+    bindSel('#dbGender', 'gender');
+    bindSel('#dbSort', 'sort');
     const reset = filterBar.querySelector('#dbReset');
     if (reset) reset.onclick = () => {
       filter = { q: '', status: '', program: '', level: '', ku: '', gender: '', sort: 'name' };
