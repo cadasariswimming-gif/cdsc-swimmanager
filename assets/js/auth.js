@@ -1,11 +1,11 @@
 window.AUTH = {
   async login(identifier, password) {
     const id = String(identifier || '').trim();
-    if (!id || !password) throw new Error('Isi ID/email dan password');
+    if (!id || !password) throw new Error('Isi ID dan password');
     const email = id.includes('@') ? id.toLowerCase() : id.toLowerCase() + CDSC.EMAIL_DOMAIN;
     const { data, error } = await sb.auth.signInWithPassword({ email, password });
     if (error) {
-      if (/invalid/i.test(error.message)) throw new Error('ID / email atau password salah');
+      if (/invalid/i.test(error.message)) throw new Error('ID / password salah');
       throw new Error(error.message);
     }
     return data.user;
@@ -26,15 +26,17 @@ window.AUTH = {
       STATE.profile = athlete;
       return;
     }
-    throw new Error('Akun ini belum terdaftar di sistem. Hubungi admin.');
+    throw new Error('Akun ini belum terdaftar. Hubungi admin.');
   },
 
   async logout() {
     await sb.auth.signOut();
+    localStorage.removeItem('cdsc_page');
     STATE.user = null;
     STATE.role = null;
     STATE.profile = null;
     STATE.activePage = 'dashboard';
+    STATE.showRegister = false;
     render();
   },
 
